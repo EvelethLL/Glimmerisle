@@ -1,0 +1,10 @@
+- insert:
+    - id: glimmerisle-background-bridge
+      name: '@local/glimmerisle-background-bridge'
+      config:
+        port: 18791
+        maxConcurrent: 8
+        timeoutMs: 165000
+        projectProviderId: provider_dsh_background
+        projectConfigPath: '<GLIMMERISLE_INSTALL_DIR>\data-v05\config.json'
+        routePath: '<GLIMMERISLE_INSTALL_DIR>\data-v05\dsh-background-route.json'

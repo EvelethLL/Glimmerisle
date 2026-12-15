@@ -1,0 +1,35 @@
+{
+  "id": "kb-library",
+  "name": "资料库",
+  "version": "1.0.2",
+  "kind": "skill",
+  "apiVersion": 1,
+  "entry": "index.js",
+  "category": "knowledge",
+  "description": "主人自己整理的本地资料库（txt/md/csv/xlsx），按关键词检索并给出原文片段；不联网、不写库。",
+  "author": "Glimmerisle",
+  "enabledByDefault": false,
+  "permissions": [],
+  "settings": {
+    "maxResults": 6
+  },
+  "configSchema": {
+    "maxResults": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "label": "单次最多返回几段命中",
+      "description": "检索一次最多给 AI 看几段资料原文，太多会占对话篇幅"
+    }
+  },
+  "prompt": {
+    "sections": [
+      {
+        "id": "kb-library-usage",
+        "title": "资料库",
+        "content": "「资料库」是主人自己整理好放进文件夹的本地资料（txt / md / csv / xlsx 文件）。当要回忆主人交代过的事、核实某个细节、或对方问到可能是被整理过的内容时，先用「查资料库」工具搜一下关键词再回答。\n规矩：\n- 资料库里有的，以资料库为准，不要凭印象编。\n- 搜到的内容你自己判断合不合适再引用；感觉不全可以照常上网查证，但网上的内容不要当成资料库里的东西，也不要存进资料库（真假不确定）。\n- 库里没有或没搜到，就照你平时的办法处理，不用特意声明「我查过资料库没查到」。\n- 不确定库里有什么，可以先用「看资料库文件」列一下。\n- 一次需要就搜一次，不要反复刷。",
+        "priority": 45
+      }
+    ]
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "glimmerisle",
+  "version": "1.0.0",
+  "description": "Glimmerisle v1.0.0 —— 独立本地多模组 AI 伴侣与扩展宿主引擎",
+  "type": "module",
+  "main": "electron/main.js",
+  "license": "MIT",
+  "author": "Glimmerisle Contributors",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "server": "node src/server.js",
+    "desktop": "electron .",
+    "check": "node scripts/inspect-composition.mjs",
+    "test": "node --test overrides/20-agy-acp-mcp/test/acp-mcp.test.mjs overrides/40-reply-to-self-wake/test/reply-to-self-wake.test.mjs overrides/50-telegram-bridge/test/telegram-bridge.test.mjs overrides/50-telegram-bridge/test/telegram-settings-ui.test.mjs"
+  },
+  "dependencies": {
+    "js-yaml": "^4.3.2",
+    "parse5": "7.3.0",
+    "qrcode": "1.5.4",
+    "undici": "^6.29.0",
+    "ws": "^8.22.0"
+  }
+}

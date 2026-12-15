@@ -1,0 +1,40 @@
+{
+  "version": 2,
+  "id": "agy-acp-mcp",
+  "order": 20,
+  "enabled": true,
+  "components": {
+    "runtime.kernel": {
+      "module": "./index.mjs",
+      "export": "wrapKernel",
+      "mode": "wrap"
+    },
+    "core.agentRunner": {
+      "module": "./index.mjs",
+      "export": "wrapAgentRunner",
+      "mode": "wrap"
+    },
+    "llm.complete": {
+      "module": "./index.mjs",
+      "export": "wrapLlmComplete",
+      "mode": "wrap"
+    },
+    "core.prompt.system": {
+      "module": "./index.mjs",
+      "export": "wrapSystemPrompt",
+      "mode": "wrap"
+    },
+    "console.routes": {
+      "module": "./index.mjs",
+      "export": "wrapConsoleRoutes",
+      "mode": "wrap"
+    }
+  },
+  "routes": [
+    {
+      "id": "status",
+      "module": "./status-route.mjs",
+      "export": "registerStatusRoute"
+    }
+  ]
+}

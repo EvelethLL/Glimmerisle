@@ -1,0 +1,18 @@
+{
+  "id": "send-format-guard",
+  "name": "发送格式守卫",
+  "version": "1.2.1",
+  "kind": "plugin",
+  "apiVersion": 1,
+  "entry": "index.js",
+  "category": "utility",
+  "description": "拦截模型调 send_message 时的一种偶发传参错误：把整套数组写成字符串（双重编码）导致 JSON 原文被发到群里；拦下后用正确格式重发，只拦截不改写。",
+  "author": "Glimmerisle",
+  "enabledByDefault": false,
+  "permissions": [],
+  "capabilities": [
+    "reply.inline-calls"
+  ],
+  "settings": {},
+  "configSchema": {}
+}

@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "默认加载：没有授权时状态如实说明缺什么，不读盘不发送",
+      "input": {
+        "tool": "status",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "enabled": true,
+          "fsGranted": false,
+          "sendGranted": false,
+          "owner": "",
+          "pending": 0
+        },
+        "resultIncludes": "未授权",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "填了提醒对象：状态显示来源是「设置指定」",
+      "config": {
+        "ownerQq": "10001"
+      },
+      "input": {
+        "tool": "status",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "owner": "10001"
+        },
+        "resultIncludes": "设置指定"
+      }
+    },
+    {
+      "name": "总开关关闭：状态显示已关闭",
+      "config": {
+        "enabled": false
+      },
+      "input": {
+        "tool": "status",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "enabled": false
+        },
+        "resultIncludes": "已关闭"
+      }
+    },
+    {
+      "name": "没有 fs 授权时巡检降级为跳过，不崩溃也不发送",
+      "input": {
+        "tool": "check",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "resultIncludes": "跳过",
+        "sendCount": 0
+      }
+    },
+    {
+      "name": "显式拒绝 fs.outsideNamespace 时同样降级为跳过",
+      "permissions": {
+        "fs.outsideNamespace": "deny"
+      },
+      "input": {
+        "tool": "check",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "resultIncludes": "跳过",
+        "sendCount": 0
+      }
+    },
+    {
+      "name": "巡检是排障接口：聊天里调用要被拒绝",
+      "input": {
+        "tool": "check",
+        "args": {},
+        "chatKey": "private:10001"
+      },
+      "expect": {
+        "ok": true,
+        "resultIncludes": "本机"
+      }
+    },
+    {
+      "name": "备份是排障接口：聊天里调用要被拒绝",
+      "input": {
+        "tool": "backup",
+        "args": {},
+        "chatKey": "private:10001"
+      },
+      "expect": {
+        "ok": true,
+        "resultIncludes": "本机"
+      }
+    }
+  ]
+}

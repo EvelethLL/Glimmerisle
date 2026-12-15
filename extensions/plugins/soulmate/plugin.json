@@ -1,0 +1,91 @@
+{
+  "id": "soulmate",
+  "name": "伴侣认证",
+  "version": "2.2.3",
+  "kind": "plugin",
+  "apiVersion": 1,
+  "entry": "index.js",
+  "category": "message",
+  "description": "按 QQ 号认主人并可切专属人设；支持持久保存身份/关系认证记录（称号、誓言与日期），状态统一在「认证 · 生活」面板展示。",
+  "author": "Glimmerisle",
+  "enabledByDefault": false,
+  "permissions": [
+    "qq.send"
+  ],
+  "capabilities": [
+    "message.owner-check"
+  ],
+  "settings": {
+    "ids": "",
+    "scope": "caller",
+    "personaEnabled": false,
+    "personaRoleText": "",
+    "personaCustomRules": "",
+    "defaultTitle": "一生的伴侣",
+    "defaultVow": "以后不管多晚，我都等你回来。",
+    "certDate": "",
+    "injectPrompt": true,
+    "statusPrivacy": "no-vow"
+  },
+  "configSchema": {
+    "ids": {
+      "type": "string",
+      "label": "主人 QQ 号（只认号码）",
+      "description": "判定主人的唯一依据，多个用英文逗号分隔。留空 = 整体不生效（不切人设、不响应认证命令）。"
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "caller",
+        "any"
+      ],
+      "label": "人设切换范围",
+      "description": "caller（默认）= 主人 @ 了机器人才切专属人设（私聊主人发言总是算）；any = 主人出现在这批消息里就切。"
+    },
+    "personaEnabled": {
+      "type": "boolean",
+      "label": "启用主人专属人设",
+      "description": "默认关。开启后对主人说话会换成下面填的角色设定与附加规则。"
+    },
+    "personaRoleText": {
+      "type": "string",
+      "label": "主人专属角色设定",
+      "description": "留空 = 沿用全局角色设定。"
+    },
+    "personaCustomRules": {
+      "type": "string",
+      "label": "主人专属附加规则",
+      "description": "会拼在全局规则后面（全局安全/格式类约束不因为换人设被绕开）。"
+    },
+    "defaultTitle": {
+      "type": "string",
+      "label": "默认称号",
+      "description": "认证命令里没有写称号时使用。"
+    },
+    "defaultVow": {
+      "type": "string",
+      "label": "默认誓言",
+      "description": "认证命令里没有写誓言时使用；留空则不提誓言。"
+    },
+    "certDate": {
+      "type": "string",
+      "label": "认证日期（YYYY-MM-DD）",
+      "description": "新认证落档时记录的日期。填写规范的 YYYY-MM-DD 日期才生效；留空 = 使用认证当天的日期。"
+    },
+    "injectPrompt": {
+      "type": "boolean",
+      "label": "把认证写进她的认知",
+      "description": "默认开。开启后她知道自己是认下他的（措辞是「本来就认他」，不提认证/系统这类字眼）；关掉则只做记录与面板显示。"
+    },
+    "statusPrivacy": {
+      "type": "string",
+      "enum": [
+        "full",
+        "no-vow",
+        "hidden"
+      ],
+      "label": "面板显示隐私",
+      "description": "full=全部显示；no-vow（默认）=只显示称号不显示誓言；hidden=整体隐藏伴侣信息。"
+    }
+  }
+}

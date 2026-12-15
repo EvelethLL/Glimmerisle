@@ -1,0 +1,43 @@
+{
+  "version": 2,
+  "id": "telegram-bridge",
+  "order": 50,
+  "enabled": true,
+  "components": {
+    "data.messages": {
+      "module": "./index.mjs",
+      "export": "wrapChatStore",
+      "mode": "wrap"
+    },
+    "data.memory": {
+      "module": "./index.mjs",
+      "export": "wrapMemoryStore",
+      "mode": "wrap"
+    },
+    "runtime.services": {
+      "module": "./index.mjs",
+      "export": "wrapServiceHost",
+      "mode": "wrap"
+    },
+    "core.prompt.user": {
+      "module": "./index.mjs",
+      "export": "wrapUserPrompt",
+      "mode": "wrap"
+    },
+    "core.prompt.system": {
+      "module": "./index.mjs",
+      "export": "wrapSystemPrompt",
+      "mode": "wrap"
+    },
+    "core.agentRunner": {
+      "module": "./index.mjs",
+      "export": "wrapAgentRunner",
+      "mode": "wrap"
+    },
+    "console.routes": {
+      "module": "./index.mjs",
+      "export": "wrapConsoleRoutes",
+      "mode": "wrap"
+    }
+  }
+}

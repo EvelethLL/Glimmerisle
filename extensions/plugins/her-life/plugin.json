@@ -1,0 +1,437 @@
+{
+  "id": "her-life",
+  "name": "她的生活",
+  "version": "2.6.4",
+  "kind": "plugin",
+  "apiVersion": 1,
+  "entry": "index.js",
+  "category": "message",
+  "description": "给她一份属于自己的生活：每天有自己的作息、手头的事和心事，会挑时候主动发私聊跟你分享；并承载左侧「认证 · 生活」统一总览页（含日记与守夜巡检/备份查看）。",
+  "author": "Glimmerisle",
+  "enabledByDefault": false,
+  "permissions": [
+    "qq.send",
+    "net.outbound",
+    "data.sessions.read",
+    "fs.outsideNamespace",
+    "ui.panel"
+  ],
+  "capabilities": [
+    "life.state"
+  ],
+  "requires": [],
+  "settings": {
+    "enabled": true,
+    "targets": "",
+    "herName": "",
+    "personaHint": "",
+    "idleTriggerMinutes": 180,
+    "departureEnabled": true,
+    "departureDelayRange": "8-30",
+    "departureActiveHours": 12,
+    "wakeRange": "20-45",
+    "quietRange": "",
+    "maxPerDay": 10,
+    "cooldownMinutes": 30,
+    "askBackoffMinutes": 40,
+    "replyGuardMinutes": 15,
+    "noRepeatWhenUnreplied": false,
+    "generateDayPlan": true,
+    "planMaxRepeatDays": 2,
+    "musingEnabled": true,
+    "shareMaxChars": 120,
+    "keepLifeDays": 7,
+    "sleepEnabled": true,
+    "goodnightDelayMin": 10,
+    "goodnightMaxAgeHours": 3,
+    "sleepMinHours": 6,
+    "sleepMaxHours": 8.5,
+    "sleepLatestHour": 9,
+    "midWakeChance": 0.3,
+    "midWakeMinutes": 5,
+    "midWakeMaxPerNight": 1,
+    "midWakeAllowShare": false,
+    "ownerWakeMinutes": 15,
+    "sleepNightStartHour": 20,
+    "sleepNightEndHour": 6,
+    "linkSoulmate": true,
+    "ongoingSoftDays": 3,
+    "ongoingHardDays": 5,
+    "carryOverEnabled": true,
+    "carryOverKeepDays": 2,
+    "seedPoolEnabled": true,
+    "seedCooldownHours": 36,
+    "seedPickCount": 3,
+    "ongoingLongTermFactor": 2,
+    "idleChanceBase": 32,
+    "idleChanceSpanMin": 240,
+    "calendarEnabled": true,
+    "weatherEnabled": true,
+    "weatherHost": "",
+    "weatherLocation": "",
+    "weatherDeveloperId": "",
+    "weatherProjectId": "",
+    "weatherKeyId": "",
+    "weatherPrivateKey": "",
+    "weatherApiKey": "",
+    "weatherRefreshMinutes": 150,
+    "chatAmbientEnabled": true,
+    "chatAmbientCooldownHours": 4,
+    "privateLifeInjectEnabled": true
+  },
+  "configSchema": {
+    "enabled": {
+      "type": "boolean",
+      "label": "启用她的生活",
+      "description": "总开关。关着时定时器停、一句话都不会主动发，行为与没装插件完全一致。改完即生效。"
+    },
+    "targets": {
+      "type": "string",
+      "label": "主人 QQ（只发私聊给这个号）",
+      "description": "主动对象的 QQ 号，留空 = 不主动发（日志会说明）。多个只认第一个。"
+    },
+    "herName": {
+      "type": "string",
+      "label": "她的名字",
+      "description": "生成提示词里怎么称呼她；留空 = 「她」。0.5 插件读不到宿主人设，需要的话也填下面的人设补充。"
+    },
+    "personaHint": {
+      "type": "string",
+      "label": "人设补充（生成时用）",
+      "description": "生成生活与分享时会带上的简短人设要点；留空 = 不带。"
+    },
+    "idleTriggerMinutes": {
+      "type": "integer",
+      "label": "多久没找她算「很久」（分钟）",
+      "description": "默认 180（3 小时）。最小 5，最大 10080（7 天）。",
+      "minimum": 5,
+      "maximum": 10080
+    },
+    "departureEnabled": {
+      "type": "boolean",
+      "label": "出门由头（他说去干嘛后她会琢磨）",
+      "description": "默认开。检测「我去上班/吃饭/洗澡/睡了」这类话，过一会儿她可能主动开口。"
+    },
+    "departureDelayRange": {
+      "type": "string",
+      "label": "出门后琢磨延迟（分钟区间）",
+      "description": "如 8-30。出门后隔多久她才开始琢磨要不要说话。"
+    },
+    "departureActiveHours": {
+      "type": "integer",
+      "label": "出门由头最长持续（小时）",
+      "description": "超过这个时长就不再由出门由头触发。",
+      "minimum": 1,
+      "maximum": 72
+    },
+    "wakeRange": {
+      "type": "string",
+      "label": "醒来间隔（分钟区间）",
+      "description": "如 20-45。她每隔多久醒一次决定要不要说话（0.5 按区间中值调度）。"
+    },
+    "quietRange": {
+      "type": "string",
+      "label": "静默时段（可选）",
+      "description": "如 23:30-07:00，这段时间她不主动发。留空 = 不限制。"
+    },
+    "maxPerDay": {
+      "type": "number",
+      "label": "每天最多主动说几条",
+      "description": "默认 10 条。填 0 = 无上限 —— 注意无上限时她会每半个多小时一条、连发一整天（2026-11-10 实测上午连发 6 条）。填 0~200。",
+      "minimum": 0,
+      "maximum": 200
+    },
+    "cooldownMinutes": {
+      "type": "integer",
+      "label": "两次主动最少间隔（分钟）",
+      "description": "防刷屏的冷却。",
+      "minimum": 0,
+      "maximum": 1440
+    },
+    "askBackoffMinutes": {
+      "type": "integer",
+      "label": "她决定不发后再想间隔（分钟）",
+      "description": "上一轮模型决定「不说」后，隔多久再问（省 token）。",
+      "minimum": 0,
+      "maximum": 1440
+    },
+    "replyGuardMinutes": {
+      "type": "integer",
+      "label": "他刚说过话不主动（分钟）",
+      "description": "他刚发过消息的这段时间内她不主动打扰。",
+      "minimum": 0,
+      "maximum": 1440
+    },
+    "noRepeatWhenUnreplied": {
+      "type": "boolean",
+      "label": "他没回就暂停主动",
+      "description": "默认关。开着的话她主动过、你还没回时不再主动。"
+    },
+    "generateDayPlan": {
+      "type": "boolean",
+      "label": "每天用模型生成生活",
+      "description": "默认开。关掉用本地模板（省 token，细节少）。"
+    },
+    "planMaxRepeatDays": {
+      "type": "integer",
+      "label": "同一件事最多连续几天",
+      "description": "默认 2。超过就得写出可见进展或换一件新事，防止同一本书连着几天停在同一章。设 1 最严格，设 7 最宽松。",
+      "minimum": 1,
+      "maximum": 7
+    },
+    "musingEnabled": {
+      "type": "boolean",
+      "label": "让她自己琢磨事情",
+      "description": "默认开。心里话只写进她的存档（会影响语气），不会发出来。"
+    },
+    "shareMaxChars": {
+      "type": "integer",
+      "label": "一条分享最多多少字",
+      "description": "发送前截断。",
+      "minimum": 10,
+      "maximum": 500
+    },
+    "keepLifeDays": {
+      "type": "integer",
+      "label": "生活日志保留几天",
+      "description": "昨天写成一行留档，保留几天（供「可延续」参考）。",
+      "minimum": 1,
+      "maximum": 30
+    },
+    "sleepEnabled": {
+      "type": "boolean",
+      "label": "启用睡眠",
+      "description": "默认开。互道晚安后她会去睡，睡着不主动发消息、群里也不参与。"
+    },
+    "goodnightDelayMin": {
+      "type": "integer",
+      "label": "互道晚安后多久入睡（分钟）",
+      "description": "默认 10 分钟。",
+      "minimum": 0,
+      "maximum": 240
+    },
+    "goodnightMaxAgeHours": {
+      "type": "number",
+      "label": "晚安多久后过期（小时）",
+      "description": "默认 3 小时。宿主关机过夜后，隔太久的晚安不再补兑现成白天入睡；设 24 相当于关掉这个保护。",
+      "minimum": 0.5,
+      "maximum": 24
+    },
+    "sleepMinHours": {
+      "type": "number",
+      "label": "最短睡多久（小时）",
+      "description": "默认 6。",
+      "minimum": 0.5,
+      "maximum": 16
+    },
+    "sleepMaxHours": {
+      "type": "number",
+      "label": "最长睡多久（小时）",
+      "description": "默认 8.5。醒来时间在两值间随机。",
+      "minimum": 0.5,
+      "maximum": 16
+    },
+    "sleepLatestHour": {
+      "type": "number",
+      "label": "最晚睡到早上几点",
+      "description": "默认 9（哪怕晚安说得晚也不会睡到中午）。",
+      "minimum": 0,
+      "maximum": 12
+    },
+    "midWakeChance": {
+      "type": "number",
+      "label": "半夜醒一次的概率",
+      "description": "默认 0.3。整晚入睡时掷一次决定。",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "midWakeMinutes": {
+      "type": "integer",
+      "label": "半夜醒着多久（分钟）",
+      "description": "默认 5，之后接着睡。",
+      "minimum": 1,
+      "maximum": 120
+    },
+    "midWakeMaxPerNight": {
+      "type": "integer",
+      "label": "每晚最多醒几次（0=不醒）",
+      "description": "默认 1。",
+      "minimum": 0,
+      "maximum": 10
+    },
+    "midWakeAllowShare": {
+      "type": "boolean",
+      "label": "半夜醒着时允许主动分享",
+      "description": "默认关（怕吵到他）。"
+    },
+    "ownerWakeMinutes": {
+      "type": "integer",
+      "label": "被主人叫醒后清醒多久（分钟）",
+      "description": "默认 15，之后接着睡。",
+      "minimum": 1,
+      "maximum": 600
+    },
+    "sleepNightStartHour": {
+      "type": "integer",
+      "label": "几点后算「道晚安的时间」",
+      "description": "默认 20。中午说的晚安不算。",
+      "minimum": 0,
+      "maximum": 23
+    },
+    "sleepNightEndHour": {
+      "type": "integer",
+      "label": "道晚安窗口到几点",
+      "description": "默认 6（跨零点）。",
+      "minimum": 0,
+      "maximum": 12
+    },
+    "linkSoulmate": {
+      "type": "boolean",
+      "label": "联动伴侣认证",
+      "description": "默认开。开启后「主人 QQ」留空时，自动认「伴侣认证」插件里认证的人为主人；主动私聊时她也会知道对方是认证过的伴侣（称号与认证日期）。设置里显式填了主人 QQ 时以设置为准。伴侣认证插件停用或未认证时，本插件完全不受影响。"
+    },
+    "ongoingSoftDays": {
+      "type": "number",
+      "label": "延续的事写到第几天必须给结果",
+      "description": "同一件事连续出现在「最近在延续的事」里到这个天数，生成当天生活时会强制要求给出看得见的结果（做完了／翻过去了／放弃了）。默认 3 天。填 2~30。",
+      "minimum": 2,
+      "maximum": 30
+    },
+    "ongoingHardDays": {
+      "type": "number",
+      "label": "到第几天强制收尾",
+      "description": "到这个天数还没收尾的，直接不再允许带进新的一天（模型硬写也会被摘掉）。必须大于上面的软天数。默认 5 天。",
+      "minimum": 3,
+      "maximum": 60
+    },
+    "carryOverEnabled": {
+      "type": "boolean",
+      "label": "出门带回来的东西接进之后的生活",
+      "description": "她说去上班／买菜／出门／取快递之后，回来会带一样具体的东西（本地模板，不花钱），之后两天生成生活或主动开口时会自然用上。关掉就没有这层因果。"
+    },
+    "carryOverKeepDays": {
+      "type": "number",
+      "label": "带回来的东西影响几天",
+      "description": "默认 2 天。影响太久会变成反复念叨。",
+      "minimum": 1,
+      "maximum": 14
+    },
+    "seedPoolEnabled": {
+      "type": "boolean",
+      "label": "主动开口用话题种子池",
+      "description": "从每天的生活里抽出几件有说头的小事存成种子，主动开口时优先挑没说过的那几件；用过的降权。关掉就回到完全即兴。"
+    },
+    "seedCooldownHours": {
+      "type": "number",
+      "label": "一颗种子用完多久内不再用",
+      "description": "默认 36 小时。调大更不容易重复，但种子里可用的也会变少。",
+      "minimum": 0,
+      "maximum": 720
+    },
+    "seedPickCount": {
+      "type": "number",
+      "label": "每次给模型几颗备选",
+      "description": "默认 3 颗。给太多模型反而容易挑最顺手的那颗。",
+      "minimum": 1,
+      "maximum": 5
+    },
+    "ongoingLongTermFactor": {
+      "type": "number",
+      "label": "长期线的阈值放大倍数",
+      "description": "「每天浇水看薄荷」「睡前记小账」这类习惯没有终点，按可完成的事去催收尾是误伤。命中长期线特征的，软/硬天数各自乘这个倍数（默认 2，即 6 天/10 天才开始催）。填 1~10，填 1 = 不区分。",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "idleChanceBase": {
+      "type": "number",
+      "label": "刚过「很久没理我」门槛时开口的概率（%）",
+      "description": "默认 32。过了门槛不等于必说：刚过门槛时只有这个概率会开口。填太小她会很闷，填 100 就退回到「每轮必说」。填 0~100。",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "idleChanceSpanMin": {
+      "type": "number",
+      "label": "再等多久之后变成几乎必说（分钟）",
+      "description": "默认 240 分钟。开口概率从上面的基准值，按这个时长线性升到 90%。也就是你越久不理她，她越可能开口，但不是一到门槛就立刻说。填 30~1440。",
+      "minimum": 30,
+      "maximum": 1440
+    },
+    "calendarEnabled": {
+      "type": "boolean",
+      "label": "启用本地节假日与节气感知",
+      "description": "纯本地计算农历、二十四节气及中国法定放假／调休补班，不联网、不耗费额外接口费用。"
+    },
+    "weatherEnabled": {
+      "type": "boolean",
+      "label": "启用和风天气感知",
+      "description": "在后台低频拉取实况天气、3天预报与气象预警。留空城市或鉴权字段时自动跳过，绝不影响聊天。"
+    },
+    "weatherHost": {
+      "type": "string",
+      "label": "和风专属 API Host",
+      "placeholder": "例如 xxxx.qweatherapi.com",
+      "description": "从和风天气控制台「设置」复制你的专属 API Host（无需填 https:// 也可）。"
+    },
+    "weatherLocation": {
+      "type": "string",
+      "label": "天气查询城市或坐标",
+      "placeholder": "例如 杭州 / 北京 / 101210101 / 120.15,30.28",
+      "description": "填写城市名、LocationID 或「经度,纬度」。留空 = 不拉天气。"
+    },
+    "weatherDeveloperId": {
+      "type": "string",
+      "label": "和风开发者 ID（JWT 必填，iss）",
+      "placeholder": "在和风控制台「设置」查看，通常 Q 开头 10 位",
+      "description": "和风 JWT 规范要求在 Payload 里携带 iss（开发者 ID）。点和风控制台右上角头像 →「设置」即可复制。"
+    },
+    "weatherProjectId": {
+      "type": "string",
+      "label": "和风项目 ID（JWT 必填）",
+      "placeholder": "从和风控制台项目卡片复制",
+      "description": "使用 Ed25519 JWT 认证时填写 Project ID；若改用 API KEY 可留空。"
+    },
+    "weatherKeyId": {
+      "type": "string",
+      "label": "和风凭据 ID（JWT 必填）",
+      "placeholder": "从凭据详情复制 Credential ID (kid)",
+      "description": "使用 Ed25519 JWT 认证时填写凭据 ID；若改用 API KEY 可留空。"
+    },
+    "weatherPrivateKey": {
+      "type": "string",
+      "secret": true,
+      "label": "和风 Ed25519 私钥路径或 PEM",
+      "placeholder": "建议填密钥文件绝对路径，如 C:\\Users\\...\\qweather-ed25519-private.pem",
+      "description": "支持填写本地 .pem 私钥文件绝对路径，或直接粘贴 PKCS#8 PEM 私钥内容（只存在本机密文槽，绝不进提示词）。"
+    },
+    "weatherApiKey": {
+      "type": "string",
+      "secret": true,
+      "label": "和风 API KEY（可选兜底）",
+      "description": "如果未配置上面三项 JWT 参数，可只填 API KEY 作为兼容鉴权方式。"
+    },
+    "weatherRefreshMinutes": {
+      "type": "integer",
+      "label": "天气后台刷新间隔（分钟）",
+      "description": "默认 150 分钟（2.5 小时），只在后台定时循环拉取，聊天钩子绝不现场联网。范围 30~720。",
+      "minimum": 30,
+      "maximum": 720
+    },
+    "chatAmbientEnabled": {
+      "type": "boolean",
+      "label": "主聊天低频环境备忘（轻量注入）",
+      "description": "开启后在常规对话里按会话冷却偶尔在消息尾轻带 1 次当日历法与天气，绝不改系统提示词，不伤前缀缓存。"
+    },
+    "chatAmbientCooldownHours": {
+      "type": "number",
+      "label": "主聊天环境备忘冷却（小时）",
+      "description": "默认 4 小时。同一会话每隔这么久（或跨天／突降大雨／发布新预警时）才附带 1 次，避免反复提天气。范围 1~24。",
+      "minimum": 1,
+      "maximum": 24
+    },
+    "privateLifeInjectEnabled": {
+      "type": "boolean",
+      "label": "私聊轻带此刻独处状态",
+      "description": "在私聊消息末尾轻轻附带 2~3 行她此刻的心情与正在做的事（仅醒着且为真实生活计划时），让私聊与独处生活连贯。"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "私聊无群号：给出可读业务错误",
+      "config": {},
+      "permissions": { "net.outbound": "allow", "fs.outsideNamespace": "allow" },
+      "input": { "tool": "files", "args": {}, "chatKey": "private:10001" },
+      "expect": { "ok": true, "result": { "isError": true }, "sendCount": 0, "httpCount": 0 }
+    },
+    {
+      "name": "群聊但隔离环境读不到令牌：可读错误且不发 HTTP",
+      "config": {},
+      "permissions": { "net.outbound": "allow", "fs.outsideNamespace": "allow" },
+      "input": { "tool": "notice", "args": {}, "chatKey": "group:123456789" },
+      "expect": { "ok": true, "result": { "isError": true }, "sendCount": 0, "httpCount": 0 }
+    },
+    {
+      "name": "群号带非数字：参数校验拒绝",
+      "config": {},
+      "permissions": { "net.outbound": "allow", "fs.outsideNamespace": "allow" },
+      "input": { "tool": "files", "args": { "groupId": "abc123" }, "chatKey": "private:10001" },
+      "expect": { "ok": true, "result": { "isError": true }, "sendCount": 0, "httpCount": 0 }
+    }
+  ]
+}

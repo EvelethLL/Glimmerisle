@@ -1,0 +1,124 @@
+{
+  "id": "voice-note",
+  "name": "语音条",
+  "version": "1.3.2",
+  "kind": "skill",
+  "apiVersion": 1,
+  "entry": "index.js",
+  "category": "media",
+  "description": "把话交给 Breeze 合成语音，作为语音条单独发出；支持[笑][叹气]这类声音标签，对方句末加 -- 可强制这轮用语音回。",
+  "author": "Glimmerisle",
+  "enabledByDefault": false,
+  "permissions": [
+    "net.outbound",
+    "qq.send"
+  ],
+  "settings": {
+    "apiKey": "",
+    "voiceId": "",
+    "model": "breeze-tts-2-multilingual",
+    "maxChars": 40,
+    "dailyMax": 20,
+    "cooldownSec": 90,
+    "groupEnabled": true,
+    "groupDailyMax": 6,
+    "groupCooldownSec": 600,
+    "instructions": "",
+    "speed": 1,
+    "stripActions": true,
+    "proxyUrl": ""
+  },
+  "configSchema": {
+    "apiKey": {
+      "type": "string",
+      "secret": true,
+      "label": "Breeze API Key",
+      "placeholder": "brz_...",
+      "description": "在 breezeblue.ai/app/developer/api-keys 创建；只在本机读取，不写日志"
+    },
+    "voiceId": {
+      "type": "string",
+      "label": "音色 ID",
+      "placeholder": "voc_...",
+      "description": "Breeze 里的音色 ID（音色库或个人音色详情页可见）"
+    },
+    "model": {
+      "type": "string",
+      "enum": [
+        "breeze-tts-2",
+        "breeze-tts-2-multilingual"
+      ],
+      "label": "合成模型",
+      "description": "要声音标签（[笑][叹气]）必须用 breeze-tts-2-multilingual：实测另一个模型会把「叹气」当字念出来。multilingual 中文同样可用，音色不变。"
+    },
+    "maxChars": {
+      "type": "integer",
+      "minimum": 8,
+      "maximum": 200,
+      "label": "单条最长字数",
+      "description": "超出会自动截到最近的标点，避免一条语音太长"
+    },
+    "dailyMax": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200,
+      "label": "私聊每天上限（0=不限）"
+    },
+    "cooldownSec": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3600,
+      "label": "私聊冷却秒数",
+      "description": "同一会话内两次语音条的最短间隔"
+    },
+    "groupEnabled": {
+      "type": "boolean",
+      "label": "允许在群聊发语音条"
+    },
+    "groupDailyMax": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 200,
+      "label": "群聊每天上限（0=不限）"
+    },
+    "groupCooldownSec": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 7200,
+      "label": "群聊冷却秒数"
+    },
+    "instructions": {
+      "type": "string",
+      "label": "默认语气提示（可留空）",
+      "placeholder": "轻声、贴近耳朵的说话方式",
+      "description": "Breeze 的表演指令，模型没给语气时用它"
+    },
+    "speed": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 2,
+      "label": "语速倍率"
+    },
+    "stripActions": {
+      "type": "boolean",
+      "label": "念之前去掉动作括号和表情",
+      "description": "关掉会把（抱住）这类括号也念出来"
+    },
+    "proxyUrl": {
+      "type": "string",
+      "label": "合成请求走的代理（留空=直连）",
+      "placeholder": "http://127.0.0.1:7890",
+      "description": "留空默认直连；若直连 api.breeze.blue 较慢或超时，可填写本地代理（如 http://127.0.0.1:7890）"
+    }
+  },
+  "prompt": {
+    "sections": [
+      {
+        "id": "voice-note-usage",
+        "title": "语音条",
+        "content": "voice-note__send 用声音说一句：撒娇、道晚安、刚醒、情绪很浓时。一句说完（十几个字最好，最多 30 字），别连着发；严肃、争吵、对方正在崩溃时用文字；群里比私聊少用。语音是单独一条，发完别再用文字重复，也别解释。\n\n【声音标签】话里可夹方括号标签，合成时变成真实声音（不是念出这几个字）。只能用这些，一字不差：[笑][轻笑][咯咯笑][哭声][抽泣][呜咽][呻吟][哀号][叹气][惊呼][吸气][呼气][喘息][耳语][喊叫][惨叫][唱歌][哼歌][结巴][停顿][清嗓][咳嗽][吸鼻子][咂嘴][啧嘴][打哈欠][打喷嚏][打嗝][打饱嗝][吞咽][干呕][闷哼][冷笑][哼鼻子]。一条最多一两处，堆多了会假。\n\n【-- 暗号】对方最后那句以 -- 结尾＝他要听你的声音：这一轮必须发语音，别用文字、别问「要我发语音吗」。",
+        "priority": 45
+      }
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "空库检索：如实说库是空的，不发消息不联网",
+      "config": { "maxResults": 6 },
+      "permissions": {},
+      "input": { "tool": "search", "args": { "query": "猫猫的生日" }, "chatKey": "private:10001" },
+      "expect": { "ok": true, "result": { "libraryEmpty": true, "hits": [], "matched": 0 }, "sendCount": 0, "httpCount": 0 }
+    },
+    {
+      "name": "空库列文件",
+      "config": { "maxResults": 6 },
+      "permissions": {},
+      "input": { "tool": "list", "args": {}, "chatKey": "private:10001" },
+      "expect": { "ok": true, "result": { "files": [], "totalChunks": 0 }, "sendCount": 0, "httpCount": 0 }
+    },
+    {
+      "name": "缺关键词参数：校验层直接拒绝",
+      "config": { "maxResults": 6 },
+      "permissions": {},
+      "input": { "tool": "search", "args": {}, "chatKey": "private:10001" },
+      "expect": { "ok": false, "sendCount": 0, "httpCount": 0 }
+    }
+  ]
+}

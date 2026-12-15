@@ -1,0 +1,116 @@
+{
+  "id": "keeper",
+  "name": "守夜",
+  "version": "1.0.5",
+  "kind": "plugin",
+  "apiVersion": 1,
+  "entry": "index.js",
+  "category": "utility",
+  "description": "看门狗 + 滚动备份：定时扫宿主日志里重复的告警与错误、私聊汇总提醒，同时快照关键存档并按份数滚动清理。",
+  "author": "Glimmerisle",
+  "enabledByDefault": false,
+  "permissions": [
+    "qq.send",
+    "fs.outsideNamespace"
+  ],
+  "capabilities": [],
+  "requires": [],
+  "settings": {
+    "enabled": true,
+    "ownerQq": "",
+    "checkMinutes": 10,
+    "warnRepeatThreshold": 3,
+    "alertCooldownHours": 6,
+    "ignorePatterns": "",
+    "reloadAlertThreshold": 8,
+    "planCheckHour": 10,
+    "backupEnabled": true,
+    "backupMinutes": 10,
+    "backupKeep": 24,
+    "backupMaxMb": 300,
+    "backupTargets": "data/plugins/*/kv.json,data/messages/*.json,data/memory/*/*.json,data/usage-days/*.json"
+  },
+  "configSchema": {
+    "enabled": {
+      "type": "boolean",
+      "label": "启用守护",
+      "description": "总开关。关掉后定时器不启动（不巡检、不备份），状态查看工具仍可用。改完即生效。"
+    },
+    "ownerQq": {
+      "type": "string",
+      "label": "提醒发给谁（QQ 号）",
+      "description": "只发私聊、只发给这个号。留空 = 自动跟随「她的生活」设置里的主人 QQ，再退到「伴侣认证」；都没有就不发并如实记录原因。"
+    },
+    "checkMinutes": {
+      "type": "integer",
+      "label": "巡检间隔（分钟）",
+      "description": "默认 10。每次只看上次之后新写入的日志，不会重复统计。",
+      "minimum": 1,
+      "maximum": 1440
+    },
+    "warnRepeatThreshold": {
+      "type": "integer",
+      "label": "同类警告累计几次才提醒",
+      "description": "默认 3。error 级不受这个限制，出现就提醒。设 1 = 有一条报一条（容易吵）。",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "alertCooldownHours": {
+      "type": "number",
+      "label": "同类问题提醒冷却（小时）",
+      "description": "默认 6。同一类问题在这个时间内只提醒一次，免得刷屏；设 0 = 不冷却。",
+      "minimum": 0,
+      "maximum": 72
+    },
+    "ignorePatterns": {
+      "type": "string",
+      "label": "忽略这些关键词（逗号或换行分隔）",
+      "description": "日志里含这些子串的警告不计数、不提醒。例如已知无害的第三方告警。"
+    },
+    "reloadAlertThreshold": {
+      "type": "integer",
+      "label": "重载风暴阈值（次/巡检窗口）",
+      "description": "默认 8。一轮巡检里文件监听触发宿主重载达到这么多次就提醒——重载会重置插件里的定时器，一小时内被重置好几次会让「她」的作息节奏变乱。",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "planCheckHour": {
+      "type": "integer",
+      "label": "几点后还没生成当天安排才提醒（0-23）",
+      "description": "默认 10。跨天后「她的生活」会在第一次醒来时生成当天安排；过了这个点仍没有旧日期的安排，就当作生成失败提醒一次。",
+      "minimum": 0,
+      "maximum": 23
+    },
+    "backupEnabled": {
+      "type": "boolean",
+      "label": "启用滚动备份",
+      "description": "默认开。只读源文件、复制到自己目录，不改原文件。"
+    },
+    "backupMinutes": {
+      "type": "integer",
+      "label": "备份扫描间隔（分钟）",
+      "description": "默认 10。内容没变就跳过，不会堆重复快照。",
+      "minimum": 1,
+      "maximum": 1440
+    },
+    "backupKeep": {
+      "type": "integer",
+      "label": "每个文件保留几份",
+      "description": "默认 24。按时间滚动，超出删最旧的。",
+      "minimum": 1,
+      "maximum": 500
+    },
+    "backupMaxMb": {
+      "type": "number",
+      "label": "备份目录总大小上限（MB）",
+      "description": "默认 300。超了就从非最新快照里删最旧的（每个源至少保底留 1 份）。",
+      "minimum": 1,
+      "maximum": 2000
+    },
+    "backupTargets": {
+      "type": "string",
+      "label": "备份哪些文件",
+      "description": "逗号或换行分隔，支持多层通配（如 data/memory/*/*.json）。默认备份插件 kv.json、聊天记录、长期记忆与费用账本；含明文密钥的 config.json / accounts.json 会被安全跳过。改成空 = 不备份任何文件。"
+    }
+  }
+}

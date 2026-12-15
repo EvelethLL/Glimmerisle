@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "id": "no-poke-wake",
+  "order": 30,
+  "enabled": true,
+  "components": {
+    "core.wake.resolve": {
+      "module": "./wake.mjs",
+      "export": "wakeResolve"
+    }
+  }
+}

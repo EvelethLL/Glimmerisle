@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Glimmerisle background bridge",
+    "description": "Routes Glimmerisle background text requests through a fixed DSH provider and model using a local authenticated API. In Settings → Glimmerisle bridge, view the bound route, active requests, success and failure totals, and the latest 20 request metadata records. Refresh the status or run a tiny synthetic model self-test without writing Glimmerisle data. The bridge uses independent model calls; it does not include this chat's history or agent tools. DSH must remain running. Message text and API keys are not shown in the status page."
+  }
+}

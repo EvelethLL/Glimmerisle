@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "不在聊天中调用收藏时如实拒绝",
+      "config": {},
+      "permissions": { "net.outbound": "allow", "data.sessions.read": "allow", "fs.outsideNamespace": "allow", "ui.panel": "allow" },
+      "input": { "tool": "save", "args": { "messageId": "10001", "name": "测试图" } },
+      "expect": { "ok": true, "result": { "ok": false }, "resultIncludes": "聊天", "sendCount": 0, "httpCount": 0 }
+    },
+    {
+      "name": "离线桩无消息库时如实报错",
+      "config": {},
+      "permissions": { "net.outbound": "allow", "data.sessions.read": "allow", "fs.outsideNamespace": "allow", "ui.panel": "allow" },
+      "input": { "tool": "save", "args": { "messageId": "10001", "name": "测试图" }, "chatKey": "group:123" },
+      "expect": { "ok": true, "result": { "ok": false }, "resultIncludes": "收藏失败", "sendCount": 0, "httpCount": 0 }
+    },
+    {
+      "name": "联网权限被拒时无法执行收藏",
+      "config": {},
+      "permissions": { "net.outbound": "deny" },
+      "input": { "tool": "save", "args": { "messageId": "10001", "name": "测试图" }, "chatKey": "group:123" },
+      "expect": { "ok": false, "errorIncludes": "权限不足" }
+    },
+    {
+      "name": "缺名字参数时参数校验失败",
+      "config": {},
+      "permissions": { "net.outbound": "allow", "data.sessions.read": "allow", "fs.outsideNamespace": "allow", "ui.panel": "allow" },
+      "input": { "tool": "save", "args": { "messageId": "10001" }, "chatKey": "group:123" },
+      "expect": { "ok": false, "sendCount": 0, "httpCount": 0 }
+    },
+    {
+      "name": "管理面板列出空收藏夹成功",
+      "config": {},
+      "permissions": { "fs.outsideNamespace": "allow", "ui.panel": "allow" },
+      "input": { "tool": "album", "args": { "action": "list" } },
+      "expect": { "ok": true, "result": { "ok": true, "totalAiCount": 0 }, "sendCount": 0, "httpCount": 0 }
+    },
+    {
+      "name": "无文件系统权限时管理收藏夹被拒",
+      "config": {},
+      "permissions": { "fs.outsideNamespace": "deny" },
+      "input": { "tool": "album", "args": { "action": "list" } },
+      "expect": { "ok": false, "errorIncludes": "权限不足" }
+    }
+  ]
+}

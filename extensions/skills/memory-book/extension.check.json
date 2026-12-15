@@ -1,0 +1,238 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "记住→翻账：给群友记一件事能查回来",
+      "inputs": [
+        {
+          "tool": "remember",
+          "args": {
+            "what": "周三说下个月带爸妈去成都玩，怕辣",
+            "who": "阿伟",
+            "userId": "123456",
+            "kind": "做的事"
+          }
+        },
+        {
+          "tool": "recall",
+          "args": {
+            "person": "阿伟"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "resultIncludes": "成都",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "日记归她自己：kind=日记 不需要 who",
+      "inputs": [
+        {
+          "tool": "remember",
+          "args": {
+            "what": "下午煮了白粥，站在阳台看薄荷",
+            "kind": "日记"
+          }
+        },
+        {
+          "tool": "recall",
+          "args": {
+            "person": "我"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "resultIncludes": "白粥",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "结论入库并按关键词翻出",
+      "inputs": [
+        {
+          "tool": "remember",
+          "args": {
+            "what": "绝区零 2.0 主线评价偏正面，社区热度回升",
+            "kind": "结论",
+            "about": "绝区零 2.0 值得回坑吗",
+            "sources": "https://example.com/a"
+          }
+        },
+        {
+          "tool": "recall",
+          "args": {
+            "keyword": "绝区零"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "resultIncludes": "查证过的结论",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "research：离线无搜索能力时优雅降级",
+      "permissions": {
+        "net.outbound": "allow"
+      },
+      "input": {
+        "tool": "research",
+        "args": {
+          "question": "绝区零 2.0 值得回坑吗"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "resultIncludes": "搜索能力不可用",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "digest：★精华+自己日记+说话人近事都进注入",
+      "inputs": [
+        {
+          "tool": "remember",
+          "args": {
+            "what": "阿伟约了周末一起打副本",
+            "who": "阿伟",
+            "userId": "123456",
+            "kind": "答应",
+            "important": true
+          }
+        },
+        {
+          "tool": "remember",
+          "args": {
+            "what": "晚上窝在床上听歌",
+            "kind": "日记"
+          }
+        },
+        {
+          "tool": "digest",
+          "args": {
+            "chatKey": "group:20001",
+            "people": [
+              {
+                "id": "123456",
+                "name": "阿伟"
+              }
+            ]
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "resultIncludes": "长期精华",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "digest：空库时如实说没有可注入内容",
+      "input": {
+        "tool": "digest",
+        "args": {
+          "chatKey": "group:20001",
+          "people": []
+        }
+      },
+      "expect": {
+        "ok": true,
+        "resultIncludes": "当前没有可注入的记忆",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "迟到取消不影响状态",
+      "input": {
+        "tool": "digest",
+        "args": {},
+        "cancelAfterMs": 30
+      },
+      "expect": {
+        "ok": true,
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "同义说法：问「腰疼」能翻到「腰不舒服」",
+      "inputs": [
+        {
+          "tool": "remember",
+          "args": {
+            "what": "腰不舒服，坐久了发麻",
+            "who": "小满",
+            "userId": "444555",
+            "kind": "近况"
+          }
+        },
+        {
+          "tool": "recall",
+          "args": {
+            "person": "小满",
+            "keyword": "腰疼"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "resultIncludes": "腰不舒服",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "多词查询：成都 + 辣 任意命中",
+      "inputs": [
+        {
+          "tool": "remember",
+          "args": {
+            "what": "下个月带爸妈去成都，怕辣",
+            "who": "阿伟",
+            "userId": "123456",
+            "kind": "做的事"
+          }
+        },
+        {
+          "tool": "recall",
+          "args": {
+            "keyword": "成都 辣"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "resultIncludes": "成都",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "查无此人：告诉它可以跨群再找",
+      "inputs": [
+        {
+          "tool": "recall",
+          "args": {
+            "person": "查无此人"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "resultIncludes": "scope=all",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    }
+  ]
+}

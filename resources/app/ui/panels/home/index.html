@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>星屿前厅 · 控制台</title>
+  <link rel="stylesheet" href="../common.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="../visual-refinements.css">
+</head>
+<body data-panel="home" data-layout="compact">
+  <main class="home-bento">
+    <!-- 顶部叙事总览卡：左侧直接进入标题与状态行 + 右侧细线分隔 -->
+    <section class="card hero-block" aria-label="Glimmerisle 实况总览">
+      <div class="hero-main">
+        <h1 class="hero-title" id="profile-name">Glimmerisle</h1>
+        <div class="hero-status-line">
+          <span class="hero-status-state" id="status-pill-tag" data-tone="good">同步中</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <span id="room-ambient-time">时刻同步中</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <span id="room-ambient-weather">实况天气</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <span id="room-ambient-state">作息状态</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <span id="profile-uptime">运行中</span>
+        </div>
+        <p class="hero-quote" id="status-quote">「正在连接本地实况、记忆手账与消息通道…」</p>
+      </div>
+      <div class="hero-well">
+        <p class="hero-ambient-note" id="room-ambient-note" hidden></p>
+        <div class="hero-sub" id="profile-sub">—</div>
+        <div class="hero-actions">
+          <button type="button" id="home-pause-btn" hidden>暂停响应</button>
+          <button type="button" class="primary" id="home-open-room-btn">进入小屋 ↗</button>
+          <button type="button" class="quiet-btn" id="home-appearance-btn">外观与莫奈</button>
+          <button type="button" class="quiet-btn" id="home-refresh-btn">刷新</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 中部主观察区：左 比例自适应展示画框 / 右 此刻与流水 + 记忆手账 -->
+    <div class="main-bento" id="main-bento" data-showcase-layout="landscape">
+      <section class="card showcase-block is-empty" id="home-showcase" aria-label="前厅展示画框">
+        <div class="showcase-media">
+          <img id="showcase-img" class="showcase-img" alt="" hidden>
+          <div class="showcase-empty" id="showcase-empty">
+            <svg class="showcase-empty-icon" viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="16" rx="3"></rect>
+              <circle cx="8.5" cy="9.5" r="1.5"></circle>
+              <path d="M21 15l-4.5-4.5a1.5 1.5 0 0 0-2.1 0L6 19"></path>
+            </svg>
+            <strong>放一张喜欢的图在这里</strong>
+            <p>前厅会自动适配竖图、方图、横图与宽幅画卷的版式比例</p>
+            <button type="button" class="primary" id="showcase-empty-btn">上传图片与编辑</button>
+          </div>
+        </div>
+        <div class="showcase-caption">
+          <div class="showcase-caption-text">
+            <h3 class="showcase-title" id="showcase-title">Glimmerisle</h3>
+            <p class="showcase-desc" id="showcase-desc">点击右侧编辑，上传图片并自定义名称与描述</p>
+          </div>
+          <button type="button" class="quiet-btn showcase-edit-btn" id="showcase-edit-btn" title="编辑展示图、名称与描述">编辑</button>
+        </div>
+      </section>
+
+      <aside class="side-bento">
+        <section class="card side-card" aria-label="此刻与运行流水">
+          <div class="card-head">
+            <h3>此刻与流水</h3>
+            <div class="seg" role="tablist" aria-label="流水视图切换">
+              <button type="button" class="is-active" data-timeline-tab="sessions" aria-selected="true">运行流水</button>
+              <button type="button" data-timeline-tab="schedule" aria-selected="false">小屋日程</button>
+            </div>
+          </div>
+          <div class="timeline-context" id="timeline-context" hidden></div>
+          <ul class="timeline" id="home-timeline"></ul>
+        </section>
+
+        <section class="card side-card memory-card" aria-label="记忆手账">
+          <div class="card-head">
+            <h3>记忆手账</h3>
+            <div class="seg" role="tablist" aria-label="记忆内容切换">
+              <button type="button" class="is-active" data-memory-tab="diary" aria-selected="true">小屋日记</button>
+              <button type="button" data-memory-tab="chats" aria-selected="false">最近聊天</button>
+              <button type="button" data-memory-tab="memory" aria-selected="false">记忆档案</button>
+            </div>
+          </div>
+          <div class="memory-excerpt" id="memory-excerpt">读取中…</div>
+          <div class="memory-foot">
+            <span id="memory-meta">—</span>
+            <button type="button" class="text-link" id="memory-open-btn">打开档案</button>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <!-- 底部非对称双栏：今日轻简账本 / 核心能力配置与快捷画布 -->
+    <div class="lower-bento">
+      <section class="card mod-card ledger-card" aria-label="今日轻简账本">
+        <div class="card-head">
+          <h3>今日轻简账本</h3>
+          <div class="card-head-right">
+            <span class="meta-muted" id="usage-range-tag">今日实时</span>
+            <button type="button" class="text-link" id="usage-open-btn">用量明细 →</button>
+          </div>
+        </div>
+        <div class="kpi-row">
+          <div class="kpi-tile"><small>对话轮次</small><b id="kpi-runs">—</b></div>
+          <div class="kpi-tile"><small>缓存命中</small><b class="is-good" id="kpi-cache">—</b></div>
+          <div class="kpi-tile"><small>今日用量</small><b id="kpi-cost">—</b></div>
+        </div>
+        <div class="hit-bar-wrap">
+          <div class="hit-track" aria-hidden="true"><div class="hit-fill" id="kpi-hit-bar"></div></div>
+          <div class="hit-legend">
+            <div class="legend-items">
+              <span class="legend-item"><span class="legend-dot is-good" aria-hidden="true"></span><span id="hit-legend-cached">缓存命中 —</span></span>
+              <span class="legend-item"><span class="legend-dot is-accent" aria-hidden="true"></span><span id="hit-legend-fresh">新增输入 —</span></span>
+            </div>
+            <span id="usage-foot-note">Token 与费用实时累计</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="card mod-card config-card" aria-label="核心能力配置">
+        <div class="card-head">
+          <h3>核心能力配置</h3>
+          <button type="button" class="text-link" id="home-settings-btn">前往设置 →</button>
+        </div>
+        <div class="slot-grid" id="home-slot-chips"></div>
+        <div class="quick-spaces">
+          <span class="meta-muted">快捷画布：</span>
+          <div class="space-list" id="home-user-panels"></div>
+          <span class="meta-muted quick-spaces-count" id="ledger-plugin-pill"></span>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- 编辑前厅画框弹窗 -->
+  <div class="showcase-modal-backdrop" id="showcase-modal" hidden>
+    <div class="showcase-modal" role="dialog" aria-modal="true" aria-labelledby="showcase-modal-title">
+      <div class="showcase-modal-head">
+        <h3 id="showcase-modal-title">编辑前厅画框</h3>
+        <button type="button" class="showcase-modal-close" id="showcase-modal-close" aria-label="关闭">×</button>
+      </div>
+
+      <div class="showcase-modal-body">
+        <div class="showcase-dropzone" id="showcase-dropzone" tabindex="0" role="button" aria-label="选择或拖拽图片">
+          <img id="showcase-preview-img" class="showcase-preview-img" alt="" hidden>
+          <div class="showcase-preview-placeholder" id="showcase-preview-placeholder">
+            <span>点击或拖拽图片到此处</span>
+            <small>支持 PNG / JPG / WebP / GIF</small>
+          </div>
+          <span class="pill-tag showcase-preview-meta" id="showcase-preview-meta">默认比例</span>
+        </div>
+        <input type="file" id="showcase-file-input" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+
+        <div class="showcase-file-actions">
+          <button type="button" id="showcase-pick-btn">选择图片</button>
+          <button type="button" id="showcase-clear-img-btn">移除图片</button>
+        </div>
+
+        <label class="showcase-field">
+          <span>名称</span>
+          <input type="text" id="showcase-input-title" maxlength="60" placeholder="例如：绯宵和廊">
+        </label>
+
+        <label class="showcase-field">
+          <span>描述</span>
+          <textarea id="showcase-input-desc" rows="3" maxlength="240" placeholder="例如：绯枫红 × 紫藤流光"></textarea>
+        </label>
+
+        <div class="showcase-edit-status" id="showcase-edit-status" aria-live="polite"></div>
+      </div>
+
+      <div class="showcase-modal-foot">
+        <button type="button" id="showcase-cancel-btn">取消</button>
+        <button type="button" class="primary" id="showcase-save-btn">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="panel.js"></script>
+</body>
+</html>

@@ -1,0 +1,240 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "默认配置加载并注入：说话方式 + 性格两段",
+      "input": {
+        "tool": "preview",
+        "args": {
+          "chatKey": "group:20001"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "inScope": true,
+          "lifeFound": false,
+          "settings": {
+            "enabled": true,
+            "injectVoice": true,
+            "injectPersonality": true,
+            "lifeChars": 60,
+            "targets": ""
+          }
+        },
+        "resultIncludes": "【群聊分寸】",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "总开关关闭：不注入",
+      "config": {
+        "enabled": false
+      },
+      "input": {
+        "tool": "preview",
+        "args": {
+          "chatKey": "group:20001"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "inScope": true,
+          "injectedText": ""
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "全部注入段关闭：user 消息不注入",
+      "config": {
+        "injectVoice": false,
+        "injectPersonality": false,
+        "injectSendRule": false
+      },
+      "input": {
+        "tool": "preview",
+        "args": {
+          "chatKey": "group:20001"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "inScope": true,
+          "injectedText": ""
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "targets 限定群号：命中与不命中、私聊一律不在范围",
+      "config": {
+        "targets": "20001"
+      },
+      "inputs": [
+        {
+          "tool": "preview",
+          "args": {
+            "chatKey": "group:20001"
+          }
+        },
+        {
+          "tool": "preview",
+          "args": {
+            "chatKey": "group:99999"
+          }
+        },
+        {
+          "tool": "preview",
+          "args": {
+            "chatKey": "private:20001"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "results": [
+          {
+            "ok": true,
+            "result": {
+              "inScope": true
+            }
+          },
+          {
+            "ok": true,
+            "result": {
+              "inScope": false,
+              "injectedText": ""
+            }
+          },
+          {
+            "ok": true,
+            "result": {
+              "inScope": false,
+              "injectedText": ""
+            }
+          }
+        ],
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "配置读取真实生效：lifeChars 改为 30",
+      "config": {
+        "lifeChars": 30
+      },
+      "input": {
+        "tool": "preview",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "settings": {
+            "lifeChars": 30
+          }
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "配置边界钳制：lifeChars 低于下限按 20 处理",
+      "config": {
+        "lifeChars": 5
+      },
+      "input": {
+        "tool": "preview",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "settings": {
+            "lifeChars": 20
+          }
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "迟到取消不影响状态",
+      "input": {
+        "tool": "preview",
+        "args": {},
+        "cancelAfterMs": 30
+      },
+      "expect": {
+        "ok": true,
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "发话铁律默认开：user 注入末尾带发送自检",
+      "input": {
+        "tool": "preview",
+        "args": {
+          "chatKey": "group:20001"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "inScope": true
+        },
+        "resultIncludes": "【发送自检】",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "发话铁律关闭：四段全关时 user 消息不注入",
+      "config": {
+        "injectVoice": false,
+        "injectPersonality": false,
+        "injectSendRule": false
+      },
+      "input": {
+        "tool": "preview",
+        "args": {
+          "chatKey": "group:20001"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "inScope": true,
+          "injectedText": ""
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "引用规则随发送自检注入（v1.3.0）",
+      "input": {
+        "tool": "preview",
+        "args": {
+          "chatKey": "group:20001"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "inScope": true
+        },
+        "resultIncludes": "更别拿旧 id 顶替",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    }
+  ]
+}

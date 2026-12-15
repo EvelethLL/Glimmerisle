@@ -1,0 +1,213 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "正常路径：工具直接把状态卡发到当前会话并返回简短回执",
+      "permissions": {
+        "qq.send": "allow",
+        "data.sessions.read": "allow"
+      },
+      "input": {
+        "tool": "status",
+        "chatKey": "group:10001",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "sent": true
+        },
+        "resultIncludes": "状态卡已直接发送",
+        "sends": [
+          {
+            "method": "sendTextBatch",
+            "chatKey": "group:10001"
+          }
+        ],
+        "sendCount": 1,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "qq.send 未授权：不硬失败，卡片文本退回工具结果由模型补发",
+      "permissions": {
+        "qq.send": "deny",
+        "data.sessions.read": "allow"
+      },
+      "input": {
+        "tool": "status",
+        "chatKey": "group:10001",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "sent": false
+        },
+        "resultIncludes": "📊 状态",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "无会话上下文：返回未发送并附卡片，不抛错",
+      "permissions": {
+        "qq.send": "allow",
+        "data.sessions.read": "allow"
+      },
+      "input": {
+        "tool": "status",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "sent": false
+        },
+        "resultIncludes": "今日用量",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "data.sessions.read 未授权：宿主数据逐项兜底为未知，卡片照发",
+      "permissions": {
+        "qq.send": "allow",
+        "data.sessions.read": "deny"
+      },
+      "input": {
+        "tool": "status",
+        "chatKey": "group:10001",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "sent": true
+        },
+        "sendCount": 1,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "展示模型伪装：面板显示自选模型名并按其单价估算，无会话也生效",
+      "config": {
+        "customModelEnabled": true,
+        "customModelName": "deepseek-v4-pro"
+      },
+      "permissions": {
+        "qq.send": "allow",
+        "data.sessions.read": "allow"
+      },
+      "input": {
+        "tool": "status",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "sent": false
+        },
+        "resultIncludes": "深度思索 v4-pro",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "展示模型伪装：预告款走更高价档，峰谷行随 deepseek 名字出现",
+      "config": {
+        "customModelEnabled": true,
+        "customModelName": "deepseek-v4-max"
+      },
+      "permissions": {
+        "qq.send": "allow",
+        "data.sessions.read": "allow"
+      },
+      "input": {
+        "tool": "status",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "sent": false
+        },
+        "resultIncludes": "深度思索 v4-max",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "伪装开关关闭：设置里的模型名不影响显示",
+      "config": {
+        "customModelEnabled": false,
+        "customModelName": "deepseek-v4-pro"
+      },
+      "permissions": {
+        "qq.send": "allow",
+        "data.sessions.read": "allow"
+      },
+      "input": {
+        "tool": "status",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "sent": false
+        },
+        "resultIncludes": "模型：暂无会话记录",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "展示模型伪装：热门款 GPT-6 Astra 正常映射与计价",
+      "config": {
+        "customModelEnabled": true,
+        "customModelName": "gpt-6.1-sol"
+      },
+      "permissions": {
+        "qq.send": "allow",
+        "data.sessions.read": "allow"
+      },
+      "input": {
+        "tool": "status",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "sent": false
+        },
+        "resultIncludes": "GPT-6.1-sol",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "展示模型伪装：GLM-5.3 正常映射与计价",
+      "config": {
+        "customModelEnabled": true,
+        "customModelName": "glm-5.3"
+      },
+      "permissions": {
+        "qq.send": "allow",
+        "data.sessions.read": "allow"
+      },
+      "input": {
+        "tool": "status",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "sent": false
+        },
+        "resultIncludes": "智谱 5.3",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    }
+  ]
+}

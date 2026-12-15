@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "id": "reply-to-self-wake",
+  "order": 40,
+  "enabled": true,
+  "components": {
+    "core.ingest": {
+      "module": "./index.mjs",
+      "export": "wrapIngest",
+      "mode": "wrap"
+    },
+    "core.wake.resolve": {
+      "module": "./index.mjs",
+      "export": "wrapWakeResolve",
+      "mode": "wrap"
+    }
+  }
+}

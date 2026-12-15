@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "双重编码字符串：判定拦截",
+      "input": {
+        "tool": "check",
+        "args": {
+          "messages": "[\"吧宠啊 那它得有点脾气w\", \"看着挺圆的 应该不凶\"]"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "blocked": true,
+          "doubleEncodedItems": 2
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "单条的双重编码（今天实际翻车的另一种形状）：判定拦截",
+      "input": {
+        "tool": "check",
+        "args": {
+          "messages": "[\"第一锅给你留着w\"]"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "blocked": true,
+          "doubleEncodedItems": 1
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "正常单条字符串：放行",
+      "input": {
+        "tool": "check",
+        "args": {
+          "messages": "被风吹醒的 还没起呢"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "blocked": false
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "正常数组（真正的分条）：放行",
+      "input": {
+        "tool": "check",
+        "args": {
+          "messages": [
+            "吧宠啊 那它得有点脾气w",
+            "看着挺圆的 应该不凶"
+          ]
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "blocked": false
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "方括号开头的普通聊天（[图片] 等）：不是合法 JSON，放行",
+      "input": {
+        "tool": "check",
+        "args": {
+          "messages": "[图片] 看这个"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "blocked": false
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "单元素数组但内容是正常文本：放行",
+      "input": {
+        "tool": "check",
+        "args": {
+          "messages": [
+            "不过蛋糕也得省着吃w"
+          ]
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "blocked": false
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "texts 旧参数的双重编码同样命中",
+      "input": {
+        "tool": "check",
+        "args": {
+          "texts": "[\"投到 37\", \"不算太差…吧\"]"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "blocked": true,
+          "doubleEncodedItems": 2
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "正文挽救：裸数组正文被识别为待发送内容",
+      "input": {
+        "tool": "check",
+        "args": {
+          "text": "[\"来啦来啦\",\"刚还在床上赖着呢\",\"表情包收下啦w\"]"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "salvage": [
+            "来啦来啦",
+            "刚还在床上赖着呢",
+            "表情包收下啦w"
+          ]
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "正文挽救：漏写工具名的 messages 对象同样识别",
+      "input": {
+        "tool": "check",
+        "args": {
+          "text": "{\"messages\":[\"赚钱这活儿得问主人吧\",\"这边可不敢替她做主\"]}"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "salvage": [
+            "赚钱这活儿得问主人吧",
+            "这边可不敢替她做主"
+          ]
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "正文挽救：完整工具调用 JSON（带 name）不抢宿主解析器的活",
+      "input": {
+        "tool": "check",
+        "args": {
+          "text": "{\"name\":\"send_message\",\"arguments\":{\"messages\":[\"a\"]}}"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "salvage": null
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "正文挽救：普通思考文本不干预",
+      "input": {
+        "tool": "check",
+        "args": {
+          "text": "这边不插话，安安静静躺着就好。（不用发出去，就这样。）"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "salvage": null
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    }
+  ]
+}

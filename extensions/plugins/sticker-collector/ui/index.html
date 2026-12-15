@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>表情收藏家</title>
+  <link rel="stylesheet" href="/panels/common.css">
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body data-layout="compact">
+  <main>
+    <header class="head">
+      <div>
+        <h2>表情收藏家</h2>
+        <span id="summary" class="muted">正在读取 AI 收藏…</span>
+      </div>
+      <div class="actions row-actions">
+        <button id="refresh" type="button">刷新</button>
+      </div>
+    </header>
+
+    <section class="toolbar card" data-motion="mount">
+      <input id="search" type="search" placeholder="搜索名字、用途标签或 ID…" aria-label="搜索表情">
+      <label class="sort-label">
+        <span>筛选</span>
+        <select id="filter-scope" aria-label="按常驻状态筛选">
+          <option value="all">全部</option>
+          <option value="in-prompt">仅常驻</option>
+          <option value="pinned">仅已置顶</option>
+          <option value="cold">仅冷库</option>
+        </select>
+      </label>
+      <label class="sort-label">
+        <span>排序</span>
+        <select id="sort" aria-label="排序方式">
+          <option value="prompt-order">常驻顺序</option>
+          <option value="newest">最新收藏</option>
+          <option value="most-used">使用最多</option>
+          <option value="name">按名称</option>
+        </select>
+      </label>
+      <div class="toolbar-actions">
+        <button id="select-all" type="button">全选</button>
+        <button id="clear-select" type="button" hidden>取消选择</button>
+        <button id="batch-pin" type="button" disabled>⭐ 置顶选中</button>
+        <button id="batch-unpin" type="button" hidden>取消置顶</button>
+        <button id="batch-delete" type="button" class="danger" disabled>删除选中 (0)</button>
+      </div>
+    </section>
+
+    <div id="banner" class="banner" role="status" aria-live="polite" hidden></div>
+
+    <section id="empty-state" class="card empty-state" hidden>
+      <p id="empty-text" class="muted">还没有 AI 收藏的表情。</p>
+    </section>
+
+    <section id="grid" class="sticker-grid" aria-label="AI 收藏表情列表"></section>
+  </main>
+
+  <!-- 大图预览弹窗 -->
+  <dialog id="preview-dialog" class="modal" aria-labelledby="preview-title">
+    <div class="modal-head">
+      <h3 id="preview-title">表情预览</h3>
+      <button id="preview-close" type="button" class="ghost" aria-label="关闭预览">关闭</button>
+    </div>
+    <div class="preview-stage">
+      <img id="preview-img" alt="">
+      <div id="preview-missing" class="muted" hidden>本地图片文件缺失</div>
+    </div>
+    <dl id="preview-meta" class="meta-list"></dl>
+    <div class="modal-foot">
+      <button id="preview-pin" type="button">⭐ 置顶常驻</button>
+      <button id="preview-edit" type="button">编辑备注</button>
+      <button id="preview-delete" type="button" class="danger">删除这个表情</button>
+    </div>
+  </dialog>
+
+  <!-- 编辑备注弹窗 -->
+  <dialog id="edit-dialog" class="modal" aria-labelledby="edit-title">
+    <form id="edit-form" method="dialog">
+      <div class="modal-head">
+        <h3 id="edit-title">编辑表情信息</h3>
+        <button id="edit-cancel-top" type="button" class="ghost">关闭</button>
+      </div>
+      <div class="setting-field">
+        <label for="edit-name">名字（最多 24 字）</label>
+        <input id="edit-name" type="text" maxlength="24" required>
+      </div>
+      <div class="setting-field">
+        <label for="edit-note">用途 / 备注（建议格式：用途｜说明，最多 300 字）</label>
+        <textarea id="edit-note" rows="3" maxlength="300"></textarea>
+      </div>
+      <p id="edit-error" class="field-error" hidden></p>
+      <div class="modal-foot">
+        <button id="edit-cancel" type="button">取消</button>
+        <button id="edit-save" type="submit" class="primary">保存修改</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 删除确认弹窗 -->
+  <dialog id="confirm-dialog" class="modal" aria-labelledby="confirm-title">
+    <div class="modal-head">
+      <h3 id="confirm-title">确认删除表情</h3>
+    </div>
+    <p id="confirm-desc" class="confirm-desc"></p>
+    <ul id="confirm-list" class="confirm-list"></ul>
+    <p class="field-hint warn-hint">删除后会同步从 stickers.json 移除记录，并永久删除 sticker-images 中的本地图片文件（不可恢复）。</p>
+    <div class="modal-foot">
+      <button id="confirm-cancel" type="button">先留着</button>
+      <button id="confirm-ok" type="button" class="danger">确认删除</button>
+    </div>
+  </dialog>
+
+  <script type="module" src="panel.js"></script>
+</body>
+</html>

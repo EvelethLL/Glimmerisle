@@ -1,0 +1,198 @@
+{
+  "id": "memory-book",
+  "name": "记忆簿 · 长效记忆与思考模式",
+  "version": "2.4.0",
+  "apiVersion": 1,
+  "kind": "skill",
+  "category": "knowledge",
+  "entry": "index.js",
+  "enabledByDefault": false,
+  "description": "她自己的长效记忆簿（谁做过什么、答应过什么、她自己的日记）＋ 不懂就先查网页/B站，共用一个本地库。",
+  "author": "Glimmerisle",
+  "permissions": [
+    "net.outbound",
+    "data.memory.read"
+  ],
+  "requires": [],
+  "capabilities": [
+    "memory-book.knowledge",
+    "memory-book.stars"
+  ],
+  "settings": {
+    "digestEnabled": true,
+    "maxInjectChars": 1500,
+    "essenceMaxItems": 8,
+    "maxEventsPerPerson": 60,
+    "maxKnowledge": 300,
+    "researchScope": "both",
+    "researchDailyLimit": 12,
+    "fetchTopPage": true,
+    "diaryEnabled": true,
+    "diaryHour": 23,
+    "diaryMinute": 30,
+    "diaryCatchUp": true,
+    "diaryMaxChars": 160,
+    "diaryPersonaHint": "",
+    "questionExpireDays": 7,
+    "starDecayEnabled": true,
+    "starDecayRecentDays": 10,
+    "starDecayOtherDays": 30,
+    "starTidyEnabled": true,
+    "starTidyIntervalDays": 3,
+    "starTidyMinCount": 6
+  },
+  "configSchema": {
+    "digestEnabled": {
+      "type": "boolean",
+      "label": "每轮自动带上相关记忆",
+      "description": "打开后每轮在消息末尾注入：长期精华 + 她自己最近的日记 + 这轮说话的人最近的事 + 相关结论（有总量上限）。关掉后只能靠自己调 recall，记忆会明显变迟钝。"
+    },
+    "maxInjectChars": {
+      "type": "number",
+      "label": "每轮注入总字数上限",
+      "description": "默认 1500 字。注入贴在消息末尾、只失效最后一小段缓存，但也是每轮都付的钱，别调太大。填 400~6000。",
+      "minimum": 400,
+      "maximum": 6000
+    },
+    "essenceMaxItems": {
+      "type": "number",
+      "label": "长期精华最多带几条",
+      "description": "打★的事每轮都会读到，默认最多 8 条（超了带最近的）。★要省着用，真正的长期大事才打。",
+      "minimum": 0,
+      "maximum": 30
+    },
+    "maxEventsPerPerson": {
+      "type": "number",
+      "label": "每人最多留多少条记录",
+      "description": "默认 60 条。超过后丢最旧的（★精华和「答应过的事」永远保留）。填 20~300。",
+      "minimum": 20,
+      "maximum": 300
+    },
+    "maxKnowledge": {
+      "type": "number",
+      "label": "最多存多少条查证结论",
+      "description": "默认 300 条，超过后丢最久没被用到的。填 50~2000。",
+      "minimum": 50,
+      "maximum": 2000
+    },
+    "researchScope": {
+      "type": "string",
+      "enum": [
+        "both",
+        "web",
+        "bilibili"
+      ],
+      "label": "默认去哪儿查",
+      "description": "both = 网页和 B站 一起查（推荐：视频标题/简介往往更接近真实口碑）；web = 只查网页（用宿主设置里配的搜索服务）；bilibili = 只查 B站。"
+    },
+    "researchDailyLimit": {
+      "type": "number",
+      "label": "每天最多主动查几次",
+      "description": "默认 12 次，防止把群聊变成查资料现场。填 0 = 不限制。",
+      "minimum": 0,
+      "maximum": 200
+    },
+    "fetchTopPage": {
+      "type": "boolean",
+      "label": "顺手读一下第一条网页",
+      "description": "搜完真的打开最相关那条读正文（只取前几百字），比只看搜索摘要靠谱。关掉能快几秒但结论容易停在标题层面。"
+    },
+    "diaryEnabled": {
+      "type": "boolean",
+      "label": "每天自动写一条内心日记",
+      "description": "打开后每天固定时间由插件自己写一条日记，记在她的档案里（只写心里的事，不写作息流水）。关掉就回到「她自己想起来才写」——实测那样三天写不出一条。"
+    },
+    "diaryHour": {
+      "type": "number",
+      "label": "几点写（时，0~23）",
+      "description": "默认 23 点。到点时电脑没开也没关系：第二天开机后会补前一天的那一条（只补一天）。",
+      "minimum": 0,
+      "maximum": 23
+    },
+    "diaryMinute": {
+      "type": "number",
+      "label": "几点写（分，0~59）",
+      "description": "默认 30 分，也就是 23:30 写。",
+      "minimum": 0,
+      "maximum": 59
+    },
+    "diaryCatchUp": {
+      "type": "boolean",
+      "label": "错过的那天第二天补一条",
+      "description": "打开后：如果写日记的点电脑关着，第二天开机时会补前一天那一条（用那天的日期）。最多补一天，不会倒着追很多天。"
+    },
+    "diaryMaxChars": {
+      "type": "number",
+      "label": "一条日记最多几个字",
+      "description": "默认 160 字，超了截断。写的是 1~3 句，一般用不到上限。",
+      "minimum": 40,
+      "maximum": 400
+    },
+    "diaryPersonaHint": {
+      "type": "string",
+      "label": "日记人设补充（写深夜日记时带上）",
+      "description": "生成每日深夜日记时附带的精简人设与口吻要点；留空则使用通用口径。"
+    },
+    "questionExpireDays": {
+      "type": "number",
+      "label": "未解疑问多久不再提示（天）",
+      "description": "超过该天数仍未解决的疑问不再每轮注入提醒，防止旧疑问反复触发重查。默认 7 天（1~90）。",
+      "minimum": 1,
+      "maximum": 90
+    },
+    "starDecayEnabled": {
+      "type": "boolean",
+      "label": "★精华自动退星（遗忘曲线）",
+      "description": "打开后，久不提起的「近况」等 ★ 精华会自动退星收进归档抽屉（绝不真删，recall 仍可查到；「答应」和小屋手动锁定的条目永不退星）。"
+    },
+    "starDecayRecentDays": {
+      "type": "number",
+      "label": "「近况」类 ★ 几天不提自动退星",
+      "description": "默认 10 天（1~365）。中途聊起或 recall 查到会自动刷新计时。",
+      "minimum": 1,
+      "maximum": 365
+    },
+    "starDecayOtherDays": {
+      "type": "number",
+      "label": "「做的事/偏好/梗」★ 几天不提自动退星",
+      "description": "默认 30 天（1~365）。特别重要的可在小屋里点锁定，永久置顶。",
+      "minimum": 1,
+      "maximum": 365
+    },
+    "starTidyEnabled": {
+      "type": "boolean",
+      "label": "后台模型定期轻整理 ★ 精华",
+      "description": "每几天用后台模型检查一次未锁定的 ★ 精华：合并重复旧条、把已翻篇的过时事退星归档（绝不删除）。"
+    },
+    "starTidyIntervalDays": {
+      "type": "number",
+      "label": "后台整理 ★ 间隔（天）",
+      "description": "默认每 3 天整理一次（1~30）。",
+      "minimum": 1,
+      "maximum": 30
+    },
+    "starTidyMinCount": {
+      "type": "number",
+      "label": "超过几条未锁定 ★ 才触发自动整理",
+      "description": "默认 6 条（2~30）。条目不多时不打扰后台模型。",
+      "minimum": 2,
+      "maximum": 30
+    }
+  },
+  "prompt": {
+    "sections": [
+      {
+        "id": "memory-book-howto",
+        "title": "记忆簿（谁做过什么·她自己的日记）",
+        "priority": 64,
+        "content": "记忆簿存在本机，一直留着。记两样：谁做过/答应过什么、后来怎样了；你自己的日记（每晚自动写一条）。\n\n写 memory-book__remember\n· 以后还会被提起的事、答应了什么（kind 传「答应」，必记）、老事的新进展（记新的，别改旧的）。\n· 真正的长期大事加 important=true 打★；★每轮都读，省着用。\n· 一轮 1~2 条。寒暄、一次性情绪、谁发了张图、你自己刚说的话，都不记。\n· what 写具体（「周三说下月带爸妈去成都，怕辣」）；who 填名字，userId 填消息行首括号里的 QQ 号。日记别手动补。\n\n翻 memory-book__recall\n· 有人翻旧账、问「还记得吗」、或你想不起这人是谁 → 先查再开口；查自己 person 传「我」。\n· 查不到就说记不清、让对方再说一遍，别装也别编；查到要说得像自己记得，别念档案、别报编号。\n\n查法：几个词空格分开（「腰疼 久坐」），同义自动扩；限时间加 range=week（或 today / month），本群没有就 scope=all。\n\n分工：性格、梗、雷点走 memory_append；发生过的事走这里。"
+      },
+      {
+        "id": "memory-book-curiosity",
+        "title": "思考模式（不懂就自己查）",
+        "priority": 58,
+        "content": "没把握的事（新梗、新游戏、新番、赛事、公司事件、你自己冒出来的疑问）先查，别急着附和、别装懂。\n\n· 查 memory-book__research：它会自动先翻本机笔记，有现成结论就直接给你复用，不会重复联网；真需要核实新进展时再传 force=true。只是看一眼不留档的用 web_search 更快。\n· 材料自己判断：矛盾就说矛盾、来源太旧就说明，别把标题当事实。\n· 查完留档：memory-book__remember，kind 传「结论」，about 填问题，what 写你自己一句话总结（别抄原文）。同一主题再存会自动更新合并到旧词条，不会写重。\n· 查不到、搜不出或接口风控报错时不要存成结论，直接说「这个我不确定」或把疑问抛给群友——提问比装懂更像真人。绝不编数据、编来源。\n· 一轮最多查一次，同一件事别反复；别把聊天变成查资料现场，查完能一句话接回当前话题。"
+      }
+    ]
+  }
+}

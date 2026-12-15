@@ -1,0 +1,538 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "正常合成并作为语音条发送",
+      "config": {
+        "apiKey": "test-placeholder",
+        "voiceId": "test-voice",
+        "cooldownSec": 0,
+        "dailyMax": 5,
+        "groupCooldownSec": 0,
+        "groupDailyMax": 5
+      },
+      "permissions": {
+        "net.outbound": "allow",
+        "qq.send": "allow"
+      },
+      "http": [
+        {
+          "url": "https://api.breeze.blue/v1/text-to-speech/test-voice?output_format=mp3&delivery=sync",
+          "method": "POST",
+          "bodyBase64": "//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7",
+          "status": 200,
+          "headers": {
+            "content-type": "audio/mpeg"
+          }
+        }
+      ],
+      "input": {
+        "tool": "send",
+        "args": {
+          "text": "晚安啦w（抱住）"
+        },
+        "chatKey": "private:10001"
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "ok": true,
+          "chars": 3
+        },
+        "sends": [
+          {
+            "method": "sendSegments",
+            "chatKey": "private:10001"
+          }
+        ],
+        "sendCount": 1,
+        "httpCount": 1,
+        "storage": {
+          "recordMode": "file-url"
+        }
+      }
+    },
+    {
+      "name": "没填 API Key 时如实拒绝",
+      "config": {
+        "apiKey": "",
+        "voiceId": "test-voice",
+        "cooldownSec": 0,
+        "dailyMax": 5,
+        "groupCooldownSec": 0,
+        "groupDailyMax": 5
+      },
+      "permissions": {
+        "net.outbound": "allow",
+        "qq.send": "allow"
+      },
+      "input": {
+        "tool": "send",
+        "args": {
+          "text": "在的"
+        },
+        "chatKey": "private:10001"
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "ok": false,
+          "isError": true
+        },
+        "resultIncludes": "API Key",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "没填音色 ID 时如实拒绝",
+      "config": {
+        "apiKey": "test-placeholder",
+        "voiceId": "",
+        "cooldownSec": 0,
+        "dailyMax": 5,
+        "groupCooldownSec": 0,
+        "groupDailyMax": 5
+      },
+      "permissions": {
+        "net.outbound": "allow",
+        "qq.send": "allow"
+      },
+      "input": {
+        "tool": "send",
+        "args": {
+          "text": "在的"
+        },
+        "chatKey": "private:10001"
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "ok": false,
+          "isError": true
+        },
+        "resultIncludes": "音色",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "联网权限被拒时无法执行",
+      "config": {
+        "apiKey": "test-placeholder",
+        "voiceId": "test-voice",
+        "cooldownSec": 0,
+        "dailyMax": 5,
+        "groupCooldownSec": 0,
+        "groupDailyMax": 5
+      },
+      "permissions": {
+        "net.outbound": "deny",
+        "qq.send": "allow"
+      },
+      "input": {
+        "tool": "send",
+        "args": {
+          "text": "在的"
+        },
+        "chatKey": "private:10001"
+      },
+      "expect": {
+        "ok": false,
+        "errorIncludes": "权限",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "不在聊天里调用时如实拒绝",
+      "config": {
+        "apiKey": "test-placeholder",
+        "voiceId": "test-voice",
+        "cooldownSec": 0,
+        "dailyMax": 5,
+        "groupCooldownSec": 0,
+        "groupDailyMax": 5
+      },
+      "permissions": {
+        "net.outbound": "allow",
+        "qq.send": "allow"
+      },
+      "input": {
+        "tool": "send",
+        "args": {
+          "text": "在的"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "ok": false
+        },
+        "resultIncludes": "聊天",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "冷却期内第二次调用被挡",
+      "config": {
+        "apiKey": "test-placeholder",
+        "voiceId": "test-voice",
+        "cooldownSec": 300,
+        "dailyMax": 5,
+        "groupCooldownSec": 0,
+        "groupDailyMax": 5
+      },
+      "permissions": {
+        "net.outbound": "allow",
+        "qq.send": "allow"
+      },
+      "http": [
+        {
+          "url": "https://api.breeze.blue/v1/text-to-speech/test-voice?output_format=mp3&delivery=sync",
+          "method": "POST",
+          "bodyBase64": "//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7",
+          "status": 200,
+          "headers": {
+            "content-type": "audio/mpeg"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "tool": "send",
+          "args": {
+            "text": "先发一条"
+          },
+          "chatKey": "private:10001"
+        },
+        {
+          "tool": "send",
+          "args": {
+            "text": "马上再发"
+          },
+          "chatKey": "private:10001"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "results": [
+          {
+            "result": {
+              "ok": true
+            }
+          },
+          {
+            "result": {
+              "ok": false
+            }
+          }
+        ],
+        "resultIncludes": "等",
+        "sendCount": 1,
+        "httpCount": 1
+      }
+    },
+    {
+      "name": "群聊关闭语音时拒绝",
+      "config": {
+        "apiKey": "test-placeholder",
+        "voiceId": "test-voice",
+        "cooldownSec": 0,
+        "dailyMax": 5,
+        "groupCooldownSec": 0,
+        "groupDailyMax": 5,
+        "groupEnabled": false
+      },
+      "permissions": {
+        "net.outbound": "allow",
+        "qq.send": "allow"
+      },
+      "input": {
+        "tool": "send",
+        "args": {
+          "text": "大家好"
+        },
+        "chatKey": "group:123"
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "ok": false
+        },
+        "resultIncludes": "群聊",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "群聊日上限只有 1 条",
+      "config": {
+        "apiKey": "test-placeholder",
+        "voiceId": "test-voice",
+        "cooldownSec": 0,
+        "dailyMax": 5,
+        "groupCooldownSec": 0,
+        "groupDailyMax": 1
+      },
+      "permissions": {
+        "net.outbound": "allow",
+        "qq.send": "allow"
+      },
+      "http": [
+        {
+          "url": "https://api.breeze.blue/v1/text-to-speech/test-voice?output_format=mp3&delivery=sync",
+          "method": "POST",
+          "bodyBase64": "//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7",
+          "status": 200,
+          "headers": {
+            "content-type": "audio/mpeg"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "tool": "send",
+          "args": {
+            "text": "第一条"
+          },
+          "chatKey": "group:123"
+        },
+        {
+          "tool": "send",
+          "args": {
+            "text": "第二条"
+          },
+          "chatKey": "group:123"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "results": [
+          {
+            "result": {
+              "ok": true
+            }
+          },
+          {
+            "result": {
+              "ok": false
+            }
+          }
+        ],
+        "resultIncludes": "发够",
+        "sendCount": 1,
+        "httpCount": 1
+      }
+    },
+    {
+      "name": "文案过长自动截断到标点",
+      "config": {
+        "apiKey": "test-placeholder",
+        "voiceId": "test-voice",
+        "cooldownSec": 0,
+        "dailyMax": 5,
+        "groupCooldownSec": 0,
+        "groupDailyMax": 5,
+        "maxChars": 10
+      },
+      "permissions": {
+        "net.outbound": "allow",
+        "qq.send": "allow"
+      },
+      "http": [
+        {
+          "url": "https://api.breeze.blue/v1/text-to-speech/test-voice?output_format=mp3&delivery=sync",
+          "method": "POST",
+          "bodyBase64": "//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7",
+          "status": 200,
+          "headers": {
+            "content-type": "audio/mpeg"
+          }
+        }
+      ],
+      "input": {
+        "tool": "send",
+        "args": {
+          "text": "今天外面风好大，你出门记得把外套穿上，别又冻着了"
+        },
+        "chatKey": "private:10001"
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "ok": true,
+          "truncated": true
+        },
+        "sendCount": 1,
+        "httpCount": 1
+      }
+    },
+    {
+      "name": "远端限流时如实报告并放行文字",
+      "config": {
+        "apiKey": "test-placeholder",
+        "voiceId": "test-voice",
+        "cooldownSec": 0,
+        "dailyMax": 5,
+        "groupCooldownSec": 0,
+        "groupDailyMax": 5
+      },
+      "permissions": {
+        "net.outbound": "allow",
+        "qq.send": "allow"
+      },
+      "http": [
+        {
+          "url": "https://api.breeze.blue/v1/text-to-speech/test-voice?output_format=mp3&delivery=sync",
+          "method": "POST",
+          "status": 429,
+          "json": {
+            "code": "GENERATION_CONCURRENCY_EXCEEDED",
+            "detail": "busy",
+            "error": "busy"
+          }
+        }
+      ],
+      "input": {
+        "tool": "send",
+        "args": {
+          "text": "在的"
+        },
+        "chatKey": "private:10001"
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "ok": false,
+          "isError": true
+        },
+        "resultIncludes": "并发",
+        "sendCount": 0,
+        "httpCount": 1
+      }
+    },
+    {
+      "name": "合成结果异常小则不发",
+      "config": {
+        "apiKey": "test-placeholder",
+        "voiceId": "test-voice",
+        "cooldownSec": 0,
+        "dailyMax": 5,
+        "groupCooldownSec": 0,
+        "groupDailyMax": 5
+      },
+      "permissions": {
+        "net.outbound": "allow",
+        "qq.send": "allow"
+      },
+      "http": [
+        {
+          "url": "https://api.breeze.blue/v1/text-to-speech/test-voice?output_format=mp3&delivery=sync",
+          "method": "POST",
+          "bodyBase64": "eHg=",
+          "status": 200,
+          "headers": {
+            "content-type": "audio/mpeg"
+          }
+        }
+      ],
+      "input": {
+        "tool": "send",
+        "args": {
+          "text": "在的"
+        },
+        "chatKey": "private:10001"
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "ok": false,
+          "isError": true
+        },
+        "resultIncludes": "太小",
+        "sendCount": 0,
+        "httpCount": 1
+      }
+    },
+    {
+      "name": "只有动作括号时没有可念内容",
+      "config": {
+        "apiKey": "test-placeholder",
+        "voiceId": "test-voice",
+        "cooldownSec": 0,
+        "dailyMax": 5,
+        "groupCooldownSec": 0,
+        "groupDailyMax": 5
+      },
+      "permissions": {
+        "net.outbound": "allow",
+        "qq.send": "allow"
+      },
+      "input": {
+        "tool": "send",
+        "args": {
+          "text": "（抱住）（蹭蹭）"
+        },
+        "chatKey": "private:10001"
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "ok": false
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "声音标签原样送去合成（不被当括号洗掉），字数只数说出来的字",
+      "config": {
+        "apiKey": "test-placeholder",
+        "voiceId": "test-voice",
+        "cooldownSec": 0,
+        "dailyMax": 5,
+        "groupCooldownSec": 0,
+        "groupDailyMax": 5
+      },
+      "permissions": {
+        "net.outbound": "allow",
+        "qq.send": "allow"
+      },
+      "http": [
+        {
+          "url": "https://api.breeze.blue/v1/text-to-speech/test-voice?output_format=mp3&delivery=sync",
+          "method": "POST",
+          "bodyBase64": "//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7//v/+//7",
+          "status": 200,
+          "headers": {
+            "content-type": "audio/mpeg"
+          }
+        }
+      ],
+      "input": {
+        "tool": "send",
+        "args": {
+          "text": "[叹气]晚安"
+        },
+        "chatKey": "private:10001"
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "ok": true,
+          "chars": 2
+        },
+        "sends": [
+          {
+            "method": "sendSegments",
+            "chatKey": "private:10001"
+          }
+        ],
+        "sendCount": 1,
+        "httpCount": 1
+      }
+    }
+  ]
+}

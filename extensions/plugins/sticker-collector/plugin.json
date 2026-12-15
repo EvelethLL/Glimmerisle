@@ -1,0 +1,46 @@
+{
+  "id": "sticker-collector",
+  "name": "表情收藏家",
+  "version": "1.2.0",
+  "kind": "plugin",
+  "apiVersion": 1,
+  "entry": "index.js",
+  "category": "media",
+  "description": "把聊天里看到的表情收进本地表情库，自动去重、带名字和用途标签；可在左侧管理面板预览、置顶常驻池、改备注与删除 AI 收藏表情。",
+  "author": "Glimmerisle",
+  "enabledByDefault": false,
+  "permissions": [
+    "net.outbound",
+    "data.sessions.read",
+    "fs.outsideNamespace",
+    "ui.panel"
+  ],
+  "settings": {
+    "maxAlbum": 500,
+    "maxPerDay": 30
+  },
+  "configSchema": {
+    "maxAlbum": {
+      "type": "integer",
+      "label": "收藏夹容量上限（张）",
+      "minimum": 10,
+      "maximum": 5000
+    },
+    "maxPerDay": {
+      "type": "integer",
+      "label": "每天最多收藏（张）",
+      "minimum": 1,
+      "maximum": 500
+    }
+  },
+  "prompt": {
+    "sections": [
+      {
+        "id": "album-usage",
+        "title": "表情收藏夹",
+        "content": "看到聊天里喜欢的图/表情包，可以顺手用「收藏这张图」工具存进自己的表情库：提供那条消息的 #id、给图起个短名、标一个用途（卖萌/安慰/搞笑/开心/难过/吐槽/自用等）。上方【可用表情包】只展示常用款；若情绪不合或想换口味，用 list_stickers 按用途或名字检索其余收藏，拿不准内容就用 get_sticker_image 看一眼，发表情用 send_sticker 单独发（一条消息只发一张、不配文字）。不要一口气收太多；重复收同一张会自动更新名字、不会重复占空间。",
+        "priority": 40
+      }
+    ]
+  }
+}

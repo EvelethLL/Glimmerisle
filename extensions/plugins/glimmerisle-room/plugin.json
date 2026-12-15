@@ -1,0 +1,51 @@
+{
+  "id": "glimmerisle-room",
+  "name": "Glimmerisle · 小屋",
+  "version": "1.4.0",
+  "kind": "plugin",
+  "apiVersion": 1,
+  "entry": "index.js",
+  "category": "utility",
+  "description": "3D 体素互动和室小屋：联动生活日程、日记、认证、书架资料、守夜、表情收藏与窗外实况天气动效（晴/云/雨/雪），支持自由视角平移贴近聚焦、纯观赏自由漫游与晴昼/傍晚/深夜星空投影及轻量布置自定义。",
+  "author": "Glimmerisle",
+  "enabledByDefault": false,
+  "permissions": [
+    "ui.panel",
+    "fs.outsideNamespace"
+  ],
+  "settings": {
+    "defaultLighting": "auto",
+    "defaultPalette": "washitsu",
+    "maxStickersPreview": 48
+  },
+  "configSchema": {
+    "defaultLighting": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "day",
+        "dusk",
+        "starlight"
+      ],
+      "label": "默认光线氛围",
+      "description": "auto = 清醒白天随当前时间切换昼夜，睡着时自动切为深夜星空投影；其余为固定氛围。"
+    },
+    "defaultPalette": {
+      "type": "string",
+      "enum": [
+        "washitsu",
+        "glimmer",
+        "warmwood"
+      ],
+      "label": "默认房间配色",
+      "description": "washitsu = 浅灰蓝暗纹榻榻米 + 原木障子门；glimmer = 星屿夜蓝配色；warmwood = 暖木地板风。面板「布置」里保存过配色时以面板布置为准。"
+    },
+    "maxStickersPreview": {
+      "type": "integer",
+      "label": "相框表情预览上限（张）",
+      "description": "小屋相框抽屉一次最多展示多少张本地收藏表情（4 ~ 200）。",
+      "minimum": 4,
+      "maximum": 200
+    }
+  }
+}

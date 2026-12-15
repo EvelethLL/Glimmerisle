@@ -1,0 +1,33 @@
+﻿# Runtime data, credentials, locks, and logs (NEVER commit)
+data/
+data-*/
+*.lock
+*.log
+*.tmp
+*.bak
+community.key
+.env
+.env.*
+
+# Dependencies
+node_modules/
+
+# User-provided local protocol adapters & personal bridge paths
+protocols/*
+!protocols/.gitkeep
+integrations/dsh-background-bridge/cordis.patch.yml
+
+# Packaged desktop binaries (publish as Release assets, not in Git)
+*.exe
+*.dll
+*.pak
+*.dat
+*.bin
+locales/
+
+# Workspace & OS metadata
+_archive/
+.workbuddy/
+.zwork/
+.DS_Store
+Thumbs.db

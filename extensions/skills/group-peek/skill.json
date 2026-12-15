@@ -1,0 +1,51 @@
+{
+  "id": "group-peek",
+  "name": "群情报",
+  "version": "1.0.1",
+  "kind": "skill",
+  "apiVersion": 1,
+  "entry": "index.js",
+  "category": "utility",
+  "description": "只读查看群公告与群文件清单（不下载）；私聊里查其他群需填群号。",
+  "author": "Glimmerisle",
+  "enabledByDefault": false,
+  "permissions": [
+    "net.outbound",
+    "fs.outsideNamespace"
+  ],
+  "settings": {
+    "httpUrl": "http://127.0.0.1:3000",
+    "noticeCount": 5,
+    "fileCount": 30
+  },
+  "configSchema": {
+    "httpUrl": {
+      "type": "string",
+      "label": "协议端 HTTP 地址",
+      "placeholder": "http://127.0.0.1:3000",
+      "description": "SnowLuma（OneBot v11）的 HTTP 接口地址，和宿主 OneBot 连接指向同一个协议端"
+    },
+    "noticeCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "label": "公告最多看几条"
+    },
+    "fileCount": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 100,
+      "label": "文件最多列几个"
+    }
+  },
+  "prompt": {
+    "sections": [
+      {
+        "id": "group-peek-usage",
+        "title": "群情报",
+        "content": "有「看群公告」「看群文件」两个工具，纯只读。群里有人聊到群公告或群文件（比如「群文件里有没有 xx」「公告说了啥」「看看群文件」），或者你想确认群公告写了什么时用；在私聊里查别的群就在参数里填群号（聊天里说过的群名可以对上号）。规矩：只看不动——不下载、不转存、不做任何管理；回复时挑跟话题相关的说，不要把几百个文件名整段刷出来，可以说个大概（「群文件挺多，最近传了……」）；一次需要就查一次，别反复刷。",
+        "priority": 45
+      }
+    ]
+  }
+}

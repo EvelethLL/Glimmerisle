@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Glimmerisle 副轨",
+    "description": "通过本机鉴权 API，将 Glimmerisle 后台文本请求交给固定的 DSH 渠道与模型处理。在「设置 → Glimmerisle 副轨」查看绑定、当前并发、成功与失败计数，以及最近 20 条请求的元数据。支持刷新状态和极短虚构请求自检，自检不会写入 Glimmerisle 数据。每次调用独立进行，不带入本聊天历史或 Agent 工具；运行期间需要保持 DSH 开启。状态页不展示消息正文或 API 密钥。"
+  }
+}

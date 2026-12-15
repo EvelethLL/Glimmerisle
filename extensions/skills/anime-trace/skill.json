@@ -1,0 +1,63 @@
+{
+  "id": "anime-trace",
+  "name": "二次元识图",
+  "version": "1.0.0",
+  "kind": "skill",
+  "apiVersion": 1,
+  "entry": "index.js",
+  "category": "utility",
+  "description": "调用 AnimeTrace 免费公开接口，识别聊天图片或贴纸里的动漫、Galgame、视觉小说角色与作品名（支持 QQ 与 Telegram，无需 API Key）。",
+  "author": "Glimmerisle",
+  "enabledByDefault": false,
+  "permissions": [
+    "data.sessions.read",
+    "net.outbound"
+  ],
+  "settings": {
+    "model": "",
+    "multiCandidate": true,
+    "aiDetect": true,
+    "maxCandidates": 3,
+    "timeoutSeconds": 25
+  },
+  "configSchema": {
+    "model": {
+      "type": "string",
+      "label": "识别模型（留空自动获取）",
+      "placeholder": "animetrace-yuri-4.2",
+      "description": "留空时自动从 AnimeTrace 拉取当前可用默认模型；需要手动指定时填写模型 ID"
+    },
+    "multiCandidate": {
+      "type": "boolean",
+      "label": "返回多个候选角色",
+      "description": "开启后每个检测到的人物框会返回多个候选结果，便于结合画面交叉判断"
+    },
+    "aiDetect": {
+      "type": "boolean",
+      "label": "同时检测 AI 绘图",
+      "description": "一并返回 AnimeTrace 的 AI 绘图检测结论"
+    },
+    "maxCandidates": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 8,
+      "label": "每人最多展示几个候选"
+    },
+    "timeoutSeconds": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 60,
+      "label": "单次请求超时（秒）"
+    }
+  },
+  "prompt": {
+    "sections": [
+      {
+        "id": "anime-trace-usage",
+        "title": "二次元识图",
+        "content": "有「二次元识图」工具（调用 AnimeTrace 识别动漫、Galgame、视觉小说角色与作品出处）。\n什么时候用：只要对方发了二次元图片、头像、插画或贴纸，并且从上下文语义能理解对方想找这张图的来源、出处、角色名或作品名（不必拘泥于固定措辞，凡是表达想知道来源/出自哪/是谁/求指路等类似意思都算），或者你自己看不准角色出处想核实时，就按需调用。\n怎么用：\n- 尽量传入含图片那条消息的 `messageId`（行首 `#数字` 或 `记录:数字`）；不传则自动找当前对话最近一条带图消息。\n- 拿到候选结果（`作品` + `角色`）后，结合你自己看到的画面特征核对；如果标记「不太确定」或跟画面明显对不上，不要硬认，老实说明。\n- AnimeTrace 只认动漫/Galgame/视觉小说等二次元角色，不适合认现实照片或实物商品。遇到限流或服务器繁忙时如实告知即可，不要连续反复调用。",
+        "priority": 45
+      }
+    ]
+  }
+}

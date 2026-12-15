@@ -1,0 +1,212 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "默认加载：无主人 QQ（设置与联动都没有）时如实提示",
+      "input": {
+        "tool": "status",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "configured": false,
+          "asleep": false,
+          "planReady": false
+        },
+        "resultIncludes": "没有主人 QQ",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "填了主人 QQ：状态就绪；跑一轮循环因无聊天记录而按兵不动",
+      "config": {
+        "targets": "10001"
+      },
+      "inputs": [
+        {
+          "tool": "status",
+          "args": {}
+        },
+        {
+          "tool": "manage",
+          "args": {
+            "op": "force-cycle"
+          }
+        },
+        {
+          "tool": "status",
+          "args": {}
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "results": [
+          {
+            "ok": true,
+            "result": {
+              "configured": true,
+              "asleep": false
+            }
+          },
+          {
+            "ok": true,
+            "result": {
+              "skipped": "还没有开口的由头"
+            }
+          },
+          {
+            "ok": true,
+            "result": {
+              "configured": true
+            }
+          }
+        ],
+        "resultIncludes": "运行中",
+        "storage": {
+          "state": {
+            "version": 2,
+            "lastAskResult": ""
+          }
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "纯函数探测：出门由头识别",
+      "config": {
+        "targets": "10001"
+      },
+      "inputs": [
+        {
+          "tool": "manage",
+          "args": {
+            "op": "probe",
+            "text": "我去上班了"
+          }
+        },
+        {
+          "tool": "manage",
+          "args": {
+            "op": "probe",
+            "text": "今天天气真好"
+          }
+        },
+        {
+          "tool": "manage",
+          "args": {
+            "op": "probe",
+            "text": "睡了吗"
+          }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "results": [
+          {
+            "ok": true,
+            "result": {
+              "departure": {
+                "intent": "上班"
+              },
+              "goodnight": false
+            }
+          },
+          {
+            "ok": true,
+            "result": {
+              "departure": null,
+              "goodnight": false
+            }
+          },
+          {
+            "ok": true,
+            "result": {
+              "goodnight": false
+            }
+          }
+        ],
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "总开关关闭：循环直接跳过",
+      "config": {
+        "targets": "10001",
+        "enabled": false
+      },
+      "input": {
+        "tool": "manage",
+        "args": {
+          "op": "force-cycle"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "skipped": "disabled"
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "静默时段解析与状态回显",
+      "config": {
+        "targets": "10001",
+        "quietRange": "23:30-07:00"
+      },
+      "input": {
+        "tool": "status",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "resultIncludes": "23:30-07:00",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "聊天会话里调用管理工具：拒绝",
+      "config": {
+        "targets": "10001"
+      },
+      "input": {
+        "tool": "manage",
+        "args": {
+          "op": "state"
+        },
+        "chatKey": "private:10001"
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "isError": true
+        },
+        "resultIncludes": "本机管理接口",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "迟到取消不影响状态",
+      "config": {
+        "targets": "10001"
+      },
+      "input": {
+        "tool": "status",
+        "args": {},
+        "cancelAfterMs": 30
+      },
+      "expect": {
+        "ok": true,
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    }
+  ]
+}

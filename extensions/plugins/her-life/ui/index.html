@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>认证 · 生活</title>
+  <link rel="stylesheet" href="/panels/common.css">
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body data-layout="compact">
+  <main>
+    <header class="head">
+      <div>
+        <h2>认证 · 生活</h2>
+        <span id="meta-line" class="muted">正在读取状态…</span>
+      </div>
+      <div class="actions head-actions">
+        <span id="status-pill" class="pill" hidden></span>
+        <button id="refresh" type="button">刷新</button>
+      </div>
+    </header>
+
+    <div id="banner" class="banner" role="status" aria-live="polite" hidden></div>
+
+    <!-- 顶部四格概览指标 -->
+    <section class="metrics overview-metrics" data-motion="mount" aria-label="状态摘要">
+      <button type="button" class="metric metric-btn" data-jump="overview">
+        <small>今日生活</small>
+        <b id="m-life-main">—</b>
+        <span id="m-life-sub" class="metric-sub muted">读取中</span>
+      </button>
+      <button type="button" class="metric metric-btn" data-jump="overview">
+        <small>身份认证</small>
+        <b id="m-cert-main">—</b>
+        <span id="m-cert-sub" class="metric-sub muted">读取中</span>
+      </button>
+      <button type="button" class="metric metric-btn" data-jump="diary">
+        <small>日记本</small>
+        <b id="m-diary-main">—</b>
+        <span id="m-diary-sub" class="metric-sub muted">读取中</span>
+      </button>
+      <button type="button" class="metric metric-btn" data-jump="keeper">
+        <small>守夜巡检</small>
+        <b id="m-keeper-main">—</b>
+        <span id="m-keeper-sub" class="metric-sub muted">读取中</span>
+      </button>
+    </section>
+
+    <!-- 页签导航 -->
+    <nav class="tabs" role="tablist" aria-label="功能分区">
+      <button type="button" role="tab" data-tab="overview" aria-selected="true" class="is-active">总览</button>
+      <button type="button" role="tab" data-tab="diary" aria-selected="false">日记</button>
+      <button type="button" role="tab" data-tab="keeper" aria-selected="false">守夜</button>
+    </nav>
+
+    <!-- Tab 1: 总览 -->
+    <section id="pane-overview" class="tab-pane" data-motion="view">
+      <div class="overview-grid">
+        <!-- 左列：今日生活 -->
+        <div class="col-stack">
+          <article class="card">
+            <div class="card-head">
+              <h3>今日生活</h3>
+              <span id="life-day-tag" class="tag">—</span>
+            </div>
+            <dl id="life-dl" class="kv-list"></dl>
+
+            <div class="sub-block">
+              <div class="sub-title">今日安排</div>
+              <ul id="life-events" class="timeline"></ul>
+            </div>
+
+            <div id="life-thought-wrap" class="thought-box" hidden>
+              <div class="sub-title">她心里在想 <span id="life-thought-ago" class="muted"></span></div>
+              <p id="life-thought"></p>
+            </div>
+          </article>
+
+          <article id="life-log-card" class="card" hidden>
+            <div class="card-head">
+              <h3>近期生活碎片</h3>
+            </div>
+            <ul id="life-log-list" class="simple-list"></ul>
+          </article>
+        </div>
+
+        <!-- 右列：身份认证 + 最新日记 + 守夜摘要 -->
+        <div class="col-stack">
+          <article class="card">
+            <div class="card-head">
+              <h3>身份认证</h3>
+              <span id="cert-badge" class="tag">—</span>
+            </div>
+            <dl id="cert-dl" class="kv-list"></dl>
+            <p id="cert-hint" class="field-hint" hidden></p>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h3>最近一篇日记</h3>
+              <button type="button" class="link-btn" data-jump="diary">查看全部 →</button>
+            </div>
+            <div id="latest-diary-meta" class="muted small-meta">—</div>
+            <p id="latest-diary-text" class="diary-excerpt">暂无日记</p>
+          </article>
+
+          <article class="card">
+            <div class="card-head">
+              <h3>守夜摘要</h3>
+              <button type="button" class="link-btn" data-jump="keeper">巡检与备份 →</button>
+            </div>
+            <dl id="keeper-summary-dl" class="kv-list"></dl>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: 日记（只读：日期列表 + 阅读全文） -->
+    <section id="pane-diary" class="tab-pane" data-motion="view" hidden>
+      <div class="diary-layout">
+        <aside class="card diary-sidebar">
+          <div class="card-head">
+            <h3>日记列表</h3>
+            <span id="diary-count-tag" class="tag">0 篇</span>
+          </div>
+          <input id="diary-search" type="search" placeholder="按日期或正文搜索…" aria-label="搜索日记">
+          <ul id="diary-list" class="diary-list" role="listbox" aria-label="日记日期列表"></ul>
+        </aside>
+
+        <article class="card diary-reader" aria-live="polite">
+          <div class="reader-head">
+            <div>
+              <h3 id="reader-date">请选择一篇日记</h3>
+              <div id="reader-sub" class="muted small-meta"></div>
+            </div>
+            <div class="reader-nav">
+              <button id="diary-prev" type="button" disabled>较新一篇</button>
+              <button id="diary-next" type="button" disabled>较早一篇</button>
+            </div>
+          </div>
+          <div id="reader-body" class="reader-body muted">点击左侧日期即可阅读全文。</div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Tab 3: 守夜（只读：最近巡检状态 + 备份清单） -->
+    <section id="pane-keeper" class="tab-pane" data-motion="view" hidden>
+      <div class="col-stack">
+        <article class="card">
+          <div class="card-head">
+            <h3>最近巡检状态</h3>
+            <span id="keeper-health-tag" class="tag">—</span>
+          </div>
+          <dl id="keeper-check-dl" class="kv-list"></dl>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>待观察日志条目</h3>
+            <span id="keeper-pending-tag" class="tag">0 条</span>
+          </div>
+          <p id="keeper-pending-empty" class="muted small-meta" hidden>暂无待观察异常条目。</p>
+          <ul id="keeper-pending-list" class="pending-list"></ul>
+        </article>
+
+        <article class="card">
+          <div class="card-head">
+            <h3>滚动备份清单</h3>
+            <span id="keeper-backup-tag" class="tag">0 份</span>
+          </div>
+          <p id="keeper-backup-empty" class="muted small-meta" hidden>暂未发现备份记录。</p>
+          <div id="keeper-backups" class="backup-groups"></div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="panel.js"></script>
+</body>
+</html>

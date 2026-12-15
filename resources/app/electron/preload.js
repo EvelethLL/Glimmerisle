@@ -1,0 +1,22 @@
+/** Narrow, context-isolated bridge. No token, config, kernel, or filesystem objects cross into renderer. */
+import { contextBridge, ipcRenderer } from 'electron';
+
+contextBridge.exposeInMainWorld('glimmerisleShell', Object.freeze({
+  getConsoleToken: () => ipcRenderer.invoke('glimmerisle:get-console-token'),
+  browser: payload => ipcRenderer.invoke('qqa-browser:command', payload),
+  onBrowserState: callback => { const listener=(_event,state)=>callback(state);ipcRenderer.on('qqa-browser:state',listener);return()=>ipcRenderer.removeListener('qqa-browser:state',listener); },
+  onBrowserOpen: callback => { const listener=()=>callback();ipcRenderer.on('qqa-browser:open-author',listener);return()=>ipcRenderer.removeListener('qqa-browser:open-author',listener); },
+  onBrowserAddress: callback => { const listener=()=>callback();ipcRenderer.on('qqa-browser:focus-address',listener);return()=>ipcRenderer.removeListener('qqa-browser:focus-address',listener); },
+  captchaNetProbe: () => ipcRenderer.invoke('qqa-captcha-net-probe'),
+  captchaInterceptorStatus: () => ipcRenderer.invoke('qqa-captcha-interceptor-status'),
+  quit: () => ipcRenderer.send('glimmerisle:quit'),
+  reload: () => ipcRenderer.send('glimmerisle:reload'),
+  onPrepareLeave: callback => {
+    if(typeof callback!=='function')throw new TypeError('保存回调无效');
+    const listener=async(_event,request)=>{if(typeof request?.requestId!=='string'||!['quit','reload'].includes(request.reason))return;let result;try{result=await callback({reason:request.reason});}catch(error){result={ok:false,error:String(error?.message||'设置尚未保存')};}ipcRenderer.send('glimmerisle:leave-result',{requestId:request.requestId,ok:result?.ok===true,error:String(result?.error||'').slice(0,512)});};
+    ipcRenderer.on('glimmerisle:prepare-leave',listener);ipcRenderer.send('glimmerisle:leave-ready');
+    return()=>ipcRenderer.removeListener('glimmerisle:prepare-leave',listener);
+  },
+  refocus: () => ipcRenderer.send('app-refocus'),
+  openDevTools: () => ipcRenderer.send('glimmerisle:open-devtools'),
+}));

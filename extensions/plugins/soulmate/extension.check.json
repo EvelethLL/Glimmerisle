@@ -1,0 +1,253 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "未配置主人：工具可用但整体不生效",
+      "input": { "tool": "status", "args": {} },
+      "expect": {
+        "ok": true,
+        "result": { "configured": false, "certified": false, "hidden": false },
+        "resultIncludes": "还没有配置主人 QQ 号",
+        "sendCount": 0, "httpCount": 0
+      }
+    },
+    {
+      "name": "配置主人后：未认证初始状态",
+      "config": { "ids": "10001" },
+      "input": { "tool": "status", "args": {} },
+      "expect": {
+        "ok": true,
+        "result": { "configured": true, "certified": false, "certDateOk": true },
+        "resultIncludes": "未认证",
+        "sendCount": 0, "httpCount": 0
+      }
+    },
+    {
+      "name": "主人认证落档：默认称号/誓言与设置里的认证日期",
+      "config": { "ids": "10001" },
+      "inputs": [
+        { "tool": "manage", "args": { "op": "command", "senderId": "10001", "text": "认证伴侣 20002", "chatKey": "private:10001" } },
+        { "tool": "manage", "args": { "op": "status" } }
+      ],
+      "expect": {
+        "ok": true,
+        "results": [
+          { "ok": true, "result": { "changed": true } },
+          { "ok": true, "result": { "certified": true, "partnerQq": "20002", "title": "一生的伴侣", "vow": "以后不管多晚，我都等你回来。", "configured": true, "isOwner": false } }
+        ],
+        "resultIncludes": "2026-10-18",
+        "storage": { "cert": { "version": 1, "partnerQq": "20002", "title": "一生的伴侣" } },
+        "sendCount": 0, "httpCount": 0
+      }
+    },
+    {
+      "name": "认证时自带称号与誓言",
+      "config": { "ids": "10001" },
+      "input": { "tool": "manage", "args": { "op": "command", "senderId": "10001", "text": "认证伴侣 20002 一生的唯一 以后不管多晚我都等你回来" } },
+      "expect": {
+        "ok": true,
+        "result": { "changed": true },
+        "resultIncludes": "誓言：「以后不管多晚我都等你回来」",
+        "storage": { "cert": { "partnerQq": "20002", "title": "一生的唯一", "vow": "以后不管多晚我都等你回来" } },
+        "sendCount": 0, "httpCount": 0
+      }
+    },
+    {
+      "name": "同一人重新认证：保留认证日期、更新称号",
+      "config": { "ids": "10001" },
+      "inputs": [
+        { "tool": "manage", "args": { "op": "command", "senderId": "10001", "text": "认证伴侣 20002" } },
+        { "tool": "manage", "args": { "op": "command", "senderId": "10001", "text": "认证伴侣 20002 一生的唯一" } }
+      ],
+      "expect": {
+        "ok": true,
+        "results": [
+          { "ok": true, "result": { "changed": true } },
+          { "ok": true, "result": { "changed": true } }
+        ],
+        "resultIncludes": "自 2026-10-18 起",
+        "storage": { "cert": { "partnerQq": "20002", "title": "一生的唯一" } },
+        "sendCount": 0, "httpCount": 0
+      }
+    },
+    {
+      "name": "一辈子只认一个：已有伴侣时认证他人被拒",
+      "config": { "ids": "10001" },
+      "inputs": [
+        { "tool": "manage", "args": { "op": "command", "senderId": "10001", "text": "认证伴侣 20002" } },
+        { "tool": "manage", "args": { "op": "command", "senderId": "10001", "text": "认证伴侣 30003" } }
+      ],
+      "expect": {
+        "ok": true,
+        "results": [
+          { "ok": true, "result": { "changed": true } },
+          { "ok": true, "result": { "changed": false } }
+        ],
+        "resultIncludes": "一辈子只认一个",
+        "storage": { "cert": { "partnerQq": "20002" } },
+        "sendCount": 0, "httpCount": 0
+      }
+    },
+    {
+      "name": "解除认证：归档历史，之后查询提示未认证",
+      "config": { "ids": "10001" },
+      "inputs": [
+        { "tool": "manage", "args": { "op": "command", "senderId": "10001", "text": "认证伴侣 20002" } },
+        { "tool": "manage", "args": { "op": "command", "senderId": "10001", "text": "解除伴侣认证" } },
+        { "tool": "manage", "args": { "op": "command", "senderId": "10001", "text": "我的伴侣" } }
+      ],
+      "expect": {
+        "ok": true,
+        "results": [
+          { "ok": true, "result": { "changed": true } },
+          { "ok": true, "result": { "changed": true } },
+          { "ok": true, "result": { "changed": false } }
+        ],
+        "resultIncludes": "还没有认证伴侣",
+        "storage": { "cert": { "partnerQq": "", "certifiedAt": 0, "history": [ { "partnerQq": "20002", "title": "一生的伴侣" } ] } },
+        "sendCount": 0, "httpCount": 0
+      }
+    },
+    {
+      "name": "没有认证时解除：给出可读提示",
+      "config": { "ids": "10001" },
+      "input": { "tool": "manage", "args": { "op": "command", "senderId": "10001", "text": "解除认证" } },
+      "expect": {
+        "ok": true,
+        "result": { "changed": false },
+        "resultIncludes": "现在还没有认证中的伴侣",
+        "sendCount": 0, "httpCount": 0
+      }
+    },
+    {
+      "name": "非主人发命令：拒绝且不落档",
+      "config": { "ids": "10001" },
+      "input": { "tool": "manage", "args": { "op": "command", "senderId": "99999", "text": "认证伴侣 20002" } },
+      "expect": {
+        "ok": true,
+        "result": { "changed": false },
+        "resultIncludes": "只有我的主人",
+        "sendCount": 0, "httpCount": 0
+      }
+    },
+    {
+      "name": "未配置主人时命令：提示先去设置",
+      "input": { "tool": "manage", "args": { "op": "command", "senderId": "10001", "text": "认证伴侣 20002" } },
+      "expect": {
+        "ok": true,
+        "result": { "changed": false },
+        "resultIncludes": "还没有配置主人 QQ 号",
+        "sendCount": 0, "httpCount": 0
+      }
+    },
+    {
+      "name": "聊天会话里调用管理工具：拒绝并指路",
+      "config": { "ids": "10001" },
+      "input": { "tool": "manage", "args": { "op": "status" }, "chatKey": "private:10001" },
+      "expect": {
+        "ok": true,
+        "result": { "isError": true },
+        "resultIncludes": "本机管理接口",
+        "sendCount": 0, "httpCount": 0
+      }
+    },
+    {
+      "name": "缺少 QQ 号与非法号码：回用法提示",
+      "config": { "ids": "10001" },
+      "inputs": [
+        { "tool": "manage", "args": { "op": "command", "senderId": "10001", "text": "认证伴侣" } },
+        { "tool": "manage", "args": { "op": "command", "senderId": "10001", "text": "认证伴侣 abc" } }
+      ],
+      "expect": {
+        "ok": true,
+        "results": [
+          { "ok": true, "result": { "changed": false } },
+          { "ok": true, "result": { "changed": false } }
+        ],
+        "resultIncludes": "用法：认证伴侣 QQ号",
+        "sendCount": 0, "httpCount": 0
+      }
+    },
+    {
+      "name": "认证日期格式非法：如实标记并回退当天",
+      "config": { "ids": "10001", "certDate": "2026/10/18" },
+      "inputs": [
+        { "tool": "status", "args": {} },
+        { "tool": "manage", "args": { "op": "command", "senderId": "10001", "text": "认证伴侣 20002" } }
+      ],
+      "expect": {
+        "ok": true,
+        "results": [
+          { "ok": true, "result": { "certDateOk": false } },
+          { "ok": true, "result": { "changed": true } }
+        ],
+        "resultIncludes": "已认证",
+        "sendCount": 0, "httpCount": 0
+      }
+    },
+    {
+      "name": "主人判定预演：caller 范围下 @ 才命中，人设按配置生效，认证后注入 3 段规则",
+      "config": { "ids": "10001", "personaEnabled": true, "personaRoleText": "只对他一个人温柔" },
+      "inputs": [
+        { "tool": "manage", "args": { "op": "command", "senderId": "10001", "text": "认证伴侣 20002" } },
+        { "tool": "manage", "args": { "op": "verdict", "chatKey": "group:20001", "entries": [ { "senderId": "10001", "atMe": true, "text": "在吗" } ] } },
+        { "tool": "manage", "args": { "op": "verdict", "chatKey": "group:20001", "entries": [ { "senderId": "10001", "atMe": false, "text": "在吗" } ] } },
+        { "tool": "manage", "args": { "op": "verdict", "chatKey": "group:20001", "entries": [ { "senderId": "99999", "atMe": true, "text": "在吗" } ] } }
+      ],
+      "expect": {
+        "ok": true,
+        "results": [
+          { "ok": true, "result": { "changed": true } },
+          { "ok": true, "result": { "mode": true, "personaApplied": true, "ruleCount": 3 } },
+          { "ok": true, "result": { "mode": false, "personaApplied": false, "ruleCount": 3 } },
+          { "ok": true, "result": { "mode": false, "personaApplied": false, "ruleCount": 3 } }
+        ],
+        "sendCount": 0, "httpCount": 0
+      }
+    },
+    {
+      "name": "scope=any：主人在批里即命中；私聊主人总是命中",
+      "config": { "ids": "10001", "scope": "any" },
+      "inputs": [
+        { "tool": "manage", "args": { "op": "verdict", "chatKey": "group:20001", "entries": [ { "senderId": "10001", "atMe": false, "text": "随便聊聊" } ] } },
+        { "tool": "manage", "args": { "op": "verdict", "chatKey": "private:10001", "entries": [ { "senderId": "10001", "atMe": false, "text": "晚安" } ] } },
+        { "tool": "manage", "args": { "op": "verdict", "chatKey": "group:20001", "entries": [ { "senderId": "88888", "atMe": false, "text": "在吗" } ] } }
+      ],
+      "expect": {
+        "ok": true,
+        "results": [
+          { "ok": true, "result": { "mode": true } },
+          { "ok": true, "result": { "mode": true } },
+          { "ok": true, "result": { "mode": false } }
+        ],
+        "sendCount": 0, "httpCount": 0
+      }
+    },
+    {
+      "name": "面板隐私：hidden 整体隐藏、no-vow 不含誓言",
+      "config": { "ids": "10001", "statusPrivacy": "hidden" },
+      "inputs": [
+        { "tool": "manage", "args": { "op": "command", "senderId": "10001", "text": "认证伴侣 20002" } },
+        { "tool": "status", "args": {} }
+      ],
+      "expect": {
+        "ok": true,
+        "results": [
+          { "ok": true, "result": { "changed": true } },
+          { "ok": true, "result": { "hidden": true, "partnerQq": "", "certified": true } }
+        ],
+        "resultIncludes": "已隐藏",
+        "sendCount": 0, "httpCount": 0
+      }
+    },
+    {
+      "name": "迟到取消不影响已落档状态",
+      "config": { "ids": "10001" },
+      "input": { "tool": "status", "args": {}, "cancelAfterMs": 30 },
+      "expect": {
+        "ok": true,
+        "sendCount": 0, "httpCount": 0
+      }
+    }
+  ]
+}

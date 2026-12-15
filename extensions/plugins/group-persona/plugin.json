@@ -1,0 +1,90 @@
+{
+  "id": "group-persona",
+  "name": "群聊人格（让她在群里也是她）",
+  "version": "1.4.4",
+  "apiVersion": 1,
+  "category": "model",
+  "description": "让她的说话像真人：把抽象要求换成「碰上这情况她会怎么回」的具体示范，给情绪分出档位，并把她的当下心情与手头的事带进群里。",
+  "author": "Glimmerisle",
+  "kind": "plugin",
+  "enabledByDefault": false,
+  "capabilities": [],
+  "requires": [],
+  "permissions": [
+    "data.memory.read"
+  ],
+  "settings": {
+    "enabled": true,
+    "injectVoice": true,
+    "injectLife": true,
+    "injectPersonality": true,
+    "injectSendRule": true,
+    "lifeChars": 60,
+    "quietWhenAsleep": true,
+    "targets": "",
+    "injectSpeakerImpression": true,
+    "speakerImpressionChars": 90,
+    "injectEmotion": true
+  },
+  "configSchema": {
+    "enabled": {
+      "type": "boolean",
+      "label": "启用群聊人格",
+      "description": "默认开。关掉后群聊里不会加这段说话方式与生活感的注入。"
+    },
+    "injectVoice": {
+      "type": "boolean",
+      "label": "注入说话方式（长度参差/有情绪/少反问）",
+      "description": "默认开。这是治\"没活人感\"最关键的一段：用具体例子告诉她群里人怎么说话，而不是抽象要求她\"像真人\"。"
+    },
+    "injectLife": {
+      "type": "boolean",
+      "label": "把她的当下状态带进群聊",
+      "description": "默认开。优先读 her-life v2 的实时状态能力（心情/在做的事/心事/睡着），读不到再回落 0.4 旧存档；都没有时这段自动跳过。"
+    },
+    "injectPersonality": {
+      "type": "boolean",
+      "label": "注入核心性格（群里也是她）",
+      "description": "默认开。保持群聊中的温软与分寸感，对群友礼貌克制、对主人保持偏爱，避免在群里性格跑偏。"
+    },
+    "injectSendRule": {
+      "type": "boolean",
+      "label": "注入发话铁律（防回复被吞）",
+      "description": "默认开。复盘发现模型经常把想发的话直接写成正文而不调 send_message，导致回复被吞（48 小时约 95 条）。开=this 插件在提示词里加铁律：正文永远不会被发送，想说话必须调 send_message。"
+    },
+    "injectEmotion": {
+      "type": "boolean",
+      "label": "注入情绪档位（别一直一个温度）",
+      "description": "默认开。群聊与私聊都生效。用句子形状给强度分档（高兴更碎更短、被冷落缩成一两个字、深夜话多但更碎），并允许偶尔夹一个（动作）。不改用人设禁用的感叹号。"
+    },
+    "lifeChars": {
+      "type": "number",
+      "label": "心事带多少字",
+      "description": "默认 60。太长会占上下文，也可能让她在群里说太私人的话。",
+      "minimum": 20,
+      "maximum": 300
+    },
+    "quietWhenAsleep": {
+      "type": "boolean",
+      "label": "睡着时不注入（群里该安静）",
+      "description": "默认开。「她的生活」里她睡着时，群聊不该像白天一样活跃。"
+    },
+    "targets": {
+      "type": "string",
+      "label": "只对这些群号生效（可选）",
+      "description": "留空 = 所有群聊。填了就只对指定群生效，多个用逗号分隔（填群号，不是 QQ 号）。"
+    },
+    "injectSpeakerImpression": {
+      "type": "boolean",
+      "label": "补一句「现在说话的是谁」的印象",
+      "description": "默认开。群聊里按本轮真正说话的人，从宿主记忆仓挑两条他的稳定印象贴在注入末尾。需要授权「读取记忆仓」（data.memory.read）；没授权会自动跳过，不报错也不影响其他注入。"
+    },
+    "speakerImpressionChars": {
+      "type": "number",
+      "label": "每条印象最多几个字",
+      "description": "默认 90 字，两条就是 180 字左右。设太长等于把整段档案搬进提示词，反而稀释当前话题。填 30~200。",
+      "minimum": 30,
+      "maximum": 200
+    }
+  }
+}

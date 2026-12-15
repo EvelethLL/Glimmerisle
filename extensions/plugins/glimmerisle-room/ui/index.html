@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Glimmerisle · 小屋</title>
+  <link rel="stylesheet" href="/panels/common.css">
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body data-layout="compact">
+  <div id="room-app" class="room-app">
+    <div id="room-stage" class="room-stage" aria-label="3D 互动小屋"></div>
+
+    <div id="webgl-fallback" class="webgl-fallback" hidden>
+      <div class="fallback-card">
+        <h3>3D 小屋视图暂不可用</h3>
+        <p id="webgl-fallback-reason">当前环境未开启 WebGL 渲染，仍可通过下方快捷栏查看各项小屋数据。</p>
+      </div>
+    </div>
+
+    <!-- 左上角标题与实时状态 -->
+    <header class="hud-top-left">
+      <div class="brand-pill">
+        <svg class="twin-star-svg" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M15.8 13.8Q10.7 15.3 9.2 20.4Q7.7 15.3 2.6 13.8Q7.7 12.3 9.2 7.2Q10.7 12.3 15.8 13.8Z"></path>
+          <path d="M21.2 7.4Q18.45 8.25 17.6 11Q16.75 8.25 14 7.4Q16.75 6.55 17.6 3.8Q18.45 6.55 21.2 7.4Z"></path>
+        </svg>
+        <div class="brand-copy">
+          <strong>Glimmerisle · 小屋</strong>
+          <small id="hud-status">正在同步小屋状态…</small>
+        </div>
+      </div>
+      <div id="hud-mood" class="mood-pill" hidden></div>
+    </header>
+
+    <!-- 右上角动作栏 -->
+    <div class="hud-top-right">
+      <button id="btn-light-cycle" class="hud-btn" type="button" title="切换房间光线氛围">☀ 晴昼</button>
+      <button id="btn-refresh" class="hud-btn" type="button" title="同步最新生活、日记与守夜状态">刷新</button>
+      <button id="btn-roam" class="hud-btn" type="button" aria-pressed="false" title="进入自由漫游视角，支持 WASD/QE 进屋观察细节">自由漫游</button>
+      <button id="btn-reset-view" class="hud-btn" type="button" title="回到默认俯瞰视角 (R)">重置视角</button>
+      <button id="btn-layout" class="hud-btn hud-btn-primary" type="button" aria-pressed="false" title="自定义光线、配色与家具位置">布置</button>
+    </div>
+
+    <!-- 悬停家具提示条 -->
+    <div id="hover-tip" class="hover-tip" hidden>
+      <strong id="hover-tip-title"></strong>
+      <span id="hover-tip-sub"></span>
+    </div>
+
+    <!-- 左下角操作提示 -->
+    <div id="hud-hint" class="hud-hint">左键旋转 · 右键平移 · 滚轮贴近 · 双击聚焦 · 点击家具查看</div>
+
+    <!-- 底部家具快捷栏 -->
+    <nav id="quick-dock" class="quick-dock" aria-label="小屋家具快捷查看">
+      <button type="button" class="dock-btn" data-item="main_desk">日记书桌</button>
+      <button type="button" class="dock-btn" data-item="calendar">生活挂历</button>
+      <button type="button" class="dock-btn" data-item="bookshelf">玻璃书柜</button>
+      <button type="button" class="dock-btn" data-item="projector">星空作息</button>
+      <button type="button" class="dock-btn" data-item="gaming_desk">守夜副桌</button>
+      <button type="button" class="dock-btn" data-item="easel">表情相框</button>
+      <button type="button" class="dock-btn" data-item="chabudai">和风矮桌</button>
+    </nav>
+
+    <!-- 右侧内容抽屉（点击家具 / 快捷栏展开） -->
+    <aside id="info-drawer" class="side-drawer" hidden aria-label="家具详情">
+      <div class="drawer-head">
+        <div>
+          <h3 id="drawer-title">小屋物件</h3>
+          <p id="drawer-sub" class="drawer-sub"></p>
+        </div>
+        <button id="drawer-close" class="icon-close-btn" type="button" aria-label="关闭抽屉">✕</button>
+      </div>
+      <div id="drawer-body" class="drawer-body"></div>
+    </aside>
+
+    <!-- 右侧轻量布置抽屉（布置模式展开） -->
+    <aside id="layout-drawer" class="side-drawer layout-drawer" hidden aria-label="小屋布置">
+      <div class="drawer-head">
+        <div>
+          <h3>轻量布置</h3>
+          <p class="drawer-sub">拖拽选中的家具可直接换位，改动可随时恢复默认</p>
+        </div>
+        <button id="layout-close" class="icon-close-btn" type="button" aria-label="退出布置">✕</button>
+      </div>
+      <div class="drawer-body layout-body">
+        <section class="layout-sec">
+          <h4>光线氛围</h4>
+          <div id="lighting-pills" class="pill-group">
+            <button type="button" class="choice-pill" data-lighting="auto">跟随作息</button>
+            <button type="button" class="choice-pill" data-lighting="day">和室晴昼</button>
+            <button type="button" class="choice-pill" data-lighting="dusk">傍晚暖阳</button>
+            <button type="button" class="choice-pill" data-lighting="starlight">深夜星空</button>
+          </div>
+        </section>
+
+        <section class="layout-sec">
+          <h4>窗外天气</h4>
+          <div id="weather-pills" class="pill-group">
+            <button type="button" class="choice-pill" data-weather="auto">跟随实况</button>
+            <button type="button" class="choice-pill" data-weather="sunny">晴朗</button>
+            <button type="button" class="choice-pill" data-weather="cloudy">多云</button>
+            <button type="button" class="choice-pill" data-weather="rain">小雨</button>
+            <button type="button" class="choice-pill" data-weather="heavy_rain">大雨</button>
+            <button type="button" class="choice-pill" data-weather="snow">飘雪</button>
+          </div>
+        </section>
+
+        <section class="layout-sec">
+          <h4>房间配色</h4>
+          <div id="palette-pills" class="pill-group">
+            <button type="button" class="choice-pill" data-palette="washitsu">原型和室</button>
+            <button type="button" class="choice-pill" data-palette="glimmer">星屿夜蓝</button>
+            <button type="button" class="choice-pill" data-palette="warmwood">暖木治愈</button>
+          </div>
+        </section>
+
+        <section class="layout-sec">
+          <div class="sec-row">
+            <h4>选中家具微调</h4>
+            <span id="layout-selected-name" class="muted">请在 3D 场景或下方列表点选</span>
+          </div>
+          <div id="nudge-controls" class="nudge-box">
+            <div class="nudge-dpad">
+              <button type="button" class="nudge-btn" data-dx="0" data-dz="-0.5" title="向里移动">↑</button>
+              <div class="nudge-mid">
+                <button type="button" class="nudge-btn" data-dx="-0.5" data-dz="0" title="向左移动">←</button>
+                <button type="button" class="nudge-btn" data-dx="0.5" data-dz="0" title="向右移动">→</button>
+              </div>
+              <button type="button" class="nudge-btn" data-dx="0" data-dz="0.5" title="向外移动">↓</button>
+            </div>
+            <div class="nudge-actions">
+              <button id="btn-rotate-item" type="button" class="hud-btn">旋转 90°</button>
+              <button id="btn-toggle-item" type="button" class="hud-btn">显示 / 隐藏</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="layout-sec">
+          <h4>家具清单</h4>
+          <div id="layout-item-list" class="layout-item-list"></div>
+        </section>
+
+        <div class="layout-footer">
+          <button id="btn-layout-reset" type="button" class="hud-btn">恢复默认</button>
+          <button id="btn-layout-save" type="button" class="hud-btn hud-btn-primary">保存布置</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 表情放大预览层 -->
+    <div id="sticker-modal" class="modal-backdrop" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-sticker-title">
+        <div class="modal-head">
+          <strong id="modal-sticker-title">表情详情</strong>
+          <button id="modal-close" class="icon-close-btn" type="button" aria-label="关闭预览">✕</button>
+        </div>
+        <div class="modal-img-wrap">
+          <img id="modal-sticker-img" alt="表情预览">
+        </div>
+        <p id="modal-sticker-note" class="modal-note"></p>
+      </div>
+    </div>
+
+    <!-- 笔记词条编辑层 -->
+    <div id="knowledge-modal" class="modal-backdrop" hidden>
+      <div class="modal-card kb-modal-card" role="dialog" aria-modal="true" aria-labelledby="kb-modal-title">
+        <div class="modal-head">
+          <strong id="kb-modal-title">编辑笔记词条</strong>
+          <button id="kb-modal-close" class="icon-close-btn" type="button" aria-label="关闭编辑">✕</button>
+        </div>
+        <label class="kb-field">
+          <span>问题 / 标题</span>
+          <input id="kb-edit-question" class="kb-input" type="text" maxlength="200" placeholder="写清这条笔记回答的问题">
+        </label>
+        <label class="kb-field">
+          <span>结论内容</span>
+          <textarea id="kb-edit-answer" class="kb-textarea" rows="5" maxlength="400" placeholder="写清精简准确的结论"></textarea>
+          <small id="kb-edit-count" class="kb-count">0 / 400</small>
+        </label>
+        <div class="kb-modal-footer">
+          <button id="kb-edit-cancel" type="button" class="hud-btn">取消</button>
+          <button id="kb-edit-save" type="button" class="hud-btn hud-btn-primary">保存修改</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 长期精华记忆编辑层 -->
+    <div id="star-modal" class="modal-backdrop" hidden>
+      <div class="modal-card kb-modal-card" role="dialog" aria-modal="true" aria-labelledby="star-modal-title">
+        <div class="modal-head">
+          <strong id="star-modal-title">编辑长期精华</strong>
+          <button id="star-modal-close" class="icon-close-btn" type="button" aria-label="关闭编辑">✕</button>
+        </div>
+        <label class="kb-field">
+          <span>分类</span>
+          <select id="star-edit-kind" class="kb-input star-select">
+            <option value="做的事">做的事（约 30 天淡忘）</option>
+            <option value="答应">答应（永不淡忘）</option>
+            <option value="偏好">偏好（约 30 天淡忘）</option>
+            <option value="近况">近况（约 10 天淡忘）</option>
+            <option value="梗">梗（约 30 天淡忘）</option>
+          </select>
+        </label>
+        <label class="kb-field">
+          <span>记忆内容</span>
+          <textarea id="star-edit-text" class="kb-textarea" rows="5" maxlength="300" placeholder="写清精简准确的长期记忆"></textarea>
+          <small id="star-edit-count" class="kb-count">0 / 300</small>
+        </label>
+        <div class="kb-modal-footer">
+          <button id="star-edit-cancel" type="button" class="hud-btn">取消</button>
+          <button id="star-edit-save" type="button" class="hud-btn hud-btn-primary">保存修改</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="hud-toast" hidden role="status" aria-live="polite"></div>
+  </div>
+
+  <script type="module" src="panel.js"></script>
+</body>
+</html>
