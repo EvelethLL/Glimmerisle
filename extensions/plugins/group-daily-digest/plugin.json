@@ -1,7 +1,7 @@
 {
   "id": "group-daily-digest",
   "name": "群聊每日日报",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "kind": "plugin",
   "apiVersion": 1,
   "entry": "index.js",

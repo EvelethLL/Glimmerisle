@@ -1,4 +1,4 @@
-# Glimmerisle v1.1.0（微光星屿）
+# Glimmerisle v1.1.1（微光星屿）
 
 > 本地优先的桌面端 / 网页端 AI 伴侣与模块化扩展宿主引擎（Electron + Node.js ESM + 本地控制台 `http://127.0.0.1:3210`）。
 

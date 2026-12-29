@@ -1,5 +1,13 @@
 # 更新日志（Changelog）
 
+## [1.1.1] - 2026-12-30
+
+### 稳定性与 Bug 修复
+
+- **群聊日报无头 Edge 进程泄漏修复（`group-daily-digest@1.0.1`）**：启动无头浏览器前清理继承的 `__COMPAT_LAYER` 环境变量，并为 Microsoft Edge 附加 `--edge-skip-compat-layer-relaunch`，修复 Windows 兼容层重启触发的「无头浏览器提前退出（code=0）」及后台孤儿 Edge 进程泄漏；关闭时改为优先 CDP `Browser.close` 优雅退出，超时再清理整棵进程树并重试移除临时目录。
+- **群聊日报分析结果先行落盘（`group-daily-digest@1.0.1`）**：模型结构化分析完成后先原子写入 JSON 缓存再渲染 PNG，巡检仅在安静日或 JSON+PNG 均齐全时跳过，避免渲染偶发失败后重复调用后台模型。
+- **每日定时任务早醒双触发防护（`scheduler.js`）**：`scheduler.at('HH:MM')` 在系统定时器提前醒来（剩余 > 50ms）时自动补等至目标时刻，并记录 `lastFiredTargetMs` 防止同一天同一时刻连续触发两次。
+
 ## [1.1.0] - 2026-12-29
 
 ### 核心优化与修复
