@@ -654,7 +654,7 @@ export function createOrchestrator({
     });
     // 锚点（前缀缓存）
     const anchorCfg = c.store?.promptAnchor ?? {};
-    const cacheStableTranscript = userPromptFor === buildUserPrompt && pastStateFor === buildPastState && promptAnchorFor === resolvePromptAnchor;
+    const cacheStableTranscript = (userPromptFor === buildUserPrompt || userPromptFor?.preservesCacheStableTranscript === true) && pastStateFor === buildPastState && promptAnchorFor === resolvePromptAnchor;
     let anchorState = null; let pastForPrompt = past; let newReadForPrompt = null;
     if (anchorCfg.enabled === false || pastLimit === 0 || promptAnchorLimits.get(chatKey) !== pastLimit) {
       promptAnchors.delete(chatKey);
@@ -1035,23 +1035,75 @@ export function createOrchestrator({
   }
 
   // ---------- 提醒循环（§6.12；reminders 仓在 M2）----------
+  function isStaleReminderError(err) {
+    const msg = String(err?.message ?? err ?? '');
+    return /插件实例已失效|插件代际已失效|插件代码指纹已失效|插件授权指纹已失效|插件授权已失效|能力提供者已停止|提醒调度已停止/.test(msg);
+  }
+  function stopReminderLoopInternal() {
+    reminderStore = null;
+    reminderGeneration++;
+    reminderController?.abort(Object.assign(new Error('提醒调度已停止'), { __aborted: true }));
+    reminderController = null;
+    if (reminderTimer) { clearTimeoutFn(reminderTimer); wakeTimers.delete(reminderTimer); reminderTimer = null; }
+  }
+  function stopReminderLoop() {
+    stopReminderLoopInternal();
+    if (suspendedLoops) suspendedLoops.reminders = null;
+  }
   function startReminderLoop(reminders) {
-    stopReminderLoop();
+    stopReminderLoopInternal();
+    if (paused) {
+      suspendedLoops = { ...(suspendedLoops ?? { proactive: false }), reminders };
+      return;
+    }
+    if (suspendedLoops) suspendedLoops.reminders = reminders;
     reminderStore = reminders;
     const generation = reminderGeneration;
     const controller = new AbortController();
     reminderController = controller;
+    const scheduleNextReminder = (delayMs) => {
+      if (generation !== reminderGeneration) return;
+      const timer = setTimeoutFn(() => {
+        if (reminderTimer !== timer || generation !== reminderGeneration) return;
+        wakeTimers.delete(timer);
+        reminderTimer = null;
+        tick().catch((err) => {
+          if (generation !== reminderGeneration) return;
+          if (isStaleReminderError(err)) {
+            log.warn?.(`[orch] 提醒服务实例已失效，已自动停止旧提醒循环：${err?.message ?? err}`);
+            stopReminderLoop();
+            return;
+          }
+          log.warn?.(`[orch] 提醒巡检异常（将在下轮重试）：${err?.message ?? err}`);
+          scheduleNextReminder(20_000);
+        });
+      }, delayMs);
+      reminderTimer = timer;
+      if (typeof reminderTimer.unref === 'function') reminderTimer.unref();
+      wakeTimers.add(reminderTimer);
+    };
     const tick = async () => {
       if (generation !== reminderGeneration) return;
-      if (reminderTimer) wakeTimers.delete(reminderTimer);
-      reminderTimer = null;
-      const due = reminders?.due?.(now()) ?? [];
+      let due;
+      try {
+        due = reminders?.due?.(now()) ?? [];
+      } catch (err) {
+        if (generation !== reminderGeneration) return;
+        if (isStaleReminderError(err)) {
+          log.warn?.(`[orch] 提醒服务实例已失效，已自动停止旧提醒循环：${err?.message ?? err}`);
+          stopReminderLoop();
+          return;
+        }
+        log.warn?.(`[orch] 读取待发提醒失败（将在下轮重试）：${err?.message ?? err}`);
+        scheduleNextReminder(20_000);
+        return;
+      }
       for (const r of due) {
         if (generation !== reminderGeneration || isPausedNow()) break;
         if (reminderFiring.has(r.id)) continue;
-        if (reminders.pending && !reminders.pending(r.chatKey).some((item) => item.id === r.id)) continue;
         reminderFiring.add(r.id);
         try {
+          if (reminders.pending && !reminders.pending(r.chatKey).some((item) => item.id === r.id)) continue;
           // 走 SendQueue 完整管道；发送成功才 markFired（反过来断线会永久丢提醒）
           // Persisted fragments have already been prepared. Reusing them must
           // neither run a non-idempotent converter again nor trim split edges.
@@ -1076,26 +1128,20 @@ export function createOrchestrator({
           reminders.markFired(r.id);
           reminderProgress.delete(r.id);
         } catch (err) {
+          if (isStaleReminderError(err)) {
+            log.warn?.(`[orch] 提醒服务实例已失效，已自动停止旧提醒循环：${err?.message ?? err}`);
+            stopReminderLoop();
+            return;
+          }
           log.warn?.(`[orch] 提醒发送失败（保留待发）：${err?.message}`);
         } finally {
           reminderFiring.delete(r.id);
         }
       }
       if (generation !== reminderGeneration) return;
-      reminderTimer = setTimeoutFn(tick, 20_000);
-      if (typeof reminderTimer.unref === 'function') reminderTimer.unref();
-      wakeTimers.add(reminderTimer);
+      scheduleNextReminder(20_000);
     };
-    reminderTimer = setTimeoutFn(tick, 5_000); // 启动 5 秒首查
-    if (typeof reminderTimer.unref === 'function') reminderTimer.unref();
-    wakeTimers.add(reminderTimer);
-  }
-  function stopReminderLoop() {
-    reminderStore = null;
-    reminderGeneration++;
-    reminderController?.abort(Object.assign(new Error('提醒调度已停止'), { __aborted: true }));
-    reminderController = null;
-    if (reminderTimer) { clearTimeoutFn(reminderTimer); wakeTimers.delete(reminderTimer); reminderTimer = null; }
+    scheduleNextReminder(5_000); // 启动 5 秒首查
   }
   function reminderTimersDelete(t) { wakeTimers.delete(t); }
 
@@ -1197,7 +1243,7 @@ export function createOrchestrator({
     suspendedLoops = { proactive: proactiveRunning, reminders: reminderStore };
     paused = true;
     cancelDiscovery();
-    stopProactiveLoop(); stopReminderLoop(); abortAll();
+    stopProactiveLoop(); stopReminderLoopInternal(); abortAll();
   }
   function resume({ skipBacklog = false } = {}) {
     const wasPaused = paused;

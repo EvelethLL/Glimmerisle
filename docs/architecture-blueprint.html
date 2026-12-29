@@ -1,0 +1,2294 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      var savedScheme = localStorage.getItem('glimmerisle-color-scheme');
+      if (savedScheme === 'light' || savedScheme === 'dark') {
+        document.querySelector('meta[name="color-scheme"]').content = savedScheme;
+      }
+    } catch (e) {}
+  </script>
+  <title>微光星屿 Glimmerisle v1.0.0 架构与流程蓝图</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --font-sans: "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, -apple-system, sans-serif;
+      --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+
+      --text-h2: clamp(1.375rem, 1.22rem + 0.45vw, 1.75rem);
+      --text-body: clamp(0.95rem, 0.89rem + 0.22vw, 1.0625rem);
+      --text-sm: clamp(0.825rem, 0.79rem + 0.14vw, 0.9375rem);
+
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 8px;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+      --canvas: #F4F6F9;
+      --surface: #FFFFFF;
+      --tint: #EAEFF5;
+      --tint-hover: #E0E7F1;
+      --line: #DCE3EE;
+      --line-strong: #C3CFE0;
+      --ink: #131B2E;
+      --muted: #4A5772;
+      --accent: #2952CC;
+      --accent-soft: #E9EFFC;
+      --accent-line: #99B2EE;
+      --side: #0E7C7B;
+      --side-soft: #E5F4F3;
+      --side-line: #8CCBC9;
+      --amber: #B86B11;
+      --amber-soft: #FDF2E4;
+      --amber-line: #E8BE82;
+      --shadow: 0 2px 10px rgba(19, 27, 46, 0.05);
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+      --canvas: #0C1220;
+      --surface: #131C31;
+      --tint: #1B2640;
+      --tint-hover: #243252;
+      --line: #253352;
+      --line-strong: #374B74;
+      --ink: #ECF1FA;
+      --muted: #96A5C4;
+      --accent: #6E9BFF;
+      --accent-soft: #18294D;
+      --accent-line: #4972CC;
+      --side: #3EC9C1;
+      --side-soft: #112E35;
+      --side-line: #2B8E89;
+      --amber: #F0AE55;
+      --amber-soft: #312516;
+      --amber-line: #9E6F2D;
+      --shadow: 0 4px 18px rgba(0, 0, 0, 0.28);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
+        --canvas: #0C1220;
+        --surface: #131C31;
+        --tint: #1B2640;
+        --tint-hover: #243252;
+        --line: #253352;
+        --line-strong: #374B74;
+        --ink: #ECF1FA;
+        --muted: #96A5C4;
+        --accent: #6E9BFF;
+        --accent-soft: #18294D;
+        --accent-line: #4972CC;
+        --side: #3EC9C1;
+        --side-soft: #112E35;
+        --side-line: #2B8E89;
+        --amber: #F0AE55;
+        --amber-soft: #312516;
+        --amber-line: #9E6F2D;
+        --shadow: 0 4px 18px rgba(0, 0, 0, 0.28);
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      background-color: var(--canvas);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: var(--font-sans);
+      font-size: var(--text-body);
+      line-height: 1.6;
+      font-variant-numeric: tabular-nums;
+      background-color: var(--canvas);
+      color: var(--ink);
+      transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out);
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-size: 0.9em;
+    }
+
+    button, input {
+      font-family: var(--font-sans);
+      font-size: inherit;
+      color: inherit;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    [tabindex]:focus-visible,
+    .svg-node:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* ============ Top Bar ============ */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background-color: var(--canvas);
+      border-block-end: 1px solid var(--line);
+      transition: background-color 180ms var(--ease-out), border-color 180ms var(--ease-out);
+    }
+
+    .topbar-inner {
+      max-width: min(1680px, 92vw);
+      margin: 0 auto;
+      padding: 0 32px;
+      min-height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: none;
+      text-decoration: none;
+      color: var(--ink);
+    }
+
+    .brand-mark {
+      color: var(--accent);
+      flex: none;
+    }
+
+    .brand-name {
+      font-size: 1.2rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .brand-ver {
+      font-size: var(--text-sm);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .nav-tabs {
+      display: flex;
+      align-items: stretch;
+      overflow-x: auto;
+      scrollbar-width: none;
+      gap: 4px;
+      min-width: 0;
+      flex: 1 1 auto;
+      justify-content: center;
+    }
+
+    .nav-tabs::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tab-btn {
+      position: relative;
+      flex: none;
+      appearance: none;
+      border: 0;
+      background: transparent;
+      padding: 20px 18px;
+      font-size: var(--text-body);
+      font-weight: 500;
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 160ms var(--ease-out);
+    }
+
+    .tab-btn:hover {
+      color: var(--ink);
+    }
+
+    .tab-btn[aria-selected="true"] {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .tab-btn[aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 10px 0;
+      border-block-end: 2.5px solid var(--accent);
+    }
+
+    .theme-toggle {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      appearance: none;
+      border: 1px solid var(--line);
+      background-color: var(--surface);
+      color: var(--ink);
+      border-radius: var(--radius-sm);
+      padding: 8px 14px;
+      font-size: var(--text-sm);
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+    }
+
+    .theme-toggle:hover {
+      border-color: var(--line-strong);
+      background-color: var(--tint);
+    }
+
+    /* Hide inactive theme icon/label purely via CSS */
+    .theme-opt-light { display: none; }
+    .theme-opt-dark { display: inline-flex; align-items: center; gap: 6px; }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-dark { display: none; }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-opt-light { display: inline-flex; align-items: center; gap: 6px; }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-opt-dark { display: none; }
+      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-opt-light { display: inline-flex; align-items: center; gap: 6px; }
+    }
+
+    /* ============ Main Container ============ */
+    .shell {
+      max-width: min(1680px, 92vw);
+      margin: 0 auto;
+      padding: 36px 32px 72px;
+    }
+
+    .page-intro {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px 24px;
+      margin-block-end: 28px;
+    }
+
+    .page-title {
+      margin: 0;
+      font-size: clamp(1.75rem, 1.35rem + 1.05vw, 2.4rem);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.25;
+      color: var(--ink);
+    }
+
+    .page-meta {
+      margin: 0;
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+
+    /* Tabpanel itself carries NO padding, border, or background (hidden="until-found" safe) */
+    .panel-body {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 20px;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: var(--text-h2);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.3;
+      color: var(--ink);
+    }
+
+    .section-desc {
+      margin: 4px 0 0;
+      font-size: var(--text-body);
+      color: var(--muted);
+      max-width: 65ch;
+    }
+
+    /* ============ Segmented Controls ============ */
+    .segmented {
+      display: inline-flex;
+      background-color: var(--tint);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 3px;
+      gap: 2px;
+      flex-wrap: wrap;
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: var(--text-sm);
+      font-weight: 500;
+      padding: 8px 15px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+    }
+
+    .seg-btn:hover {
+      color: var(--ink);
+    }
+
+    .seg-btn[aria-pressed="true"] {
+      background-color: var(--surface);
+      color: var(--ink);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(19, 27, 46, 0.08);
+    }
+
+    /* ============ Surface Sheets ============ */
+    .sheet {
+      background-color: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow);
+      transition: background-color 180ms var(--ease-out), border-color 180ms var(--ease-out);
+    }
+
+    /* ============ Tab 1: Blueprint Topology ============ */
+    .topo-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) clamp(340px, 24vw, 430px);
+      gap: 28px;
+      align-items: start;
+    }
+
+    .diagram-sheet {
+      padding: 24px 24px 18px;
+      overflow-x: auto;
+    }
+
+    .arch-svg {
+      display: block;
+      width: 100%;
+      min-width: 680px;
+      height: auto;
+    }
+
+    .svg-col-title {
+      fill: var(--muted);
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .svg-zone {
+      fill: var(--tint);
+      stroke: var(--line);
+      stroke-width: 1;
+      opacity: 0.65;
+    }
+
+    .svg-zone-hub {
+      fill: var(--surface);
+      stroke: var(--line-strong);
+      stroke-width: 1.2;
+      stroke-dasharray: 5 5;
+    }
+
+    .svg-edge {
+      fill: none;
+      stroke: var(--line-strong);
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: stroke 180ms var(--ease-out), opacity 180ms var(--ease-out);
+    }
+
+    .svg-edge-accent {
+      stroke: var(--accent);
+      stroke-width: 2.2;
+    }
+
+    .svg-edge-side {
+      stroke: var(--side);
+      stroke-width: 2;
+    }
+
+    .svg-edge-dim {
+      opacity: 0.25;
+      stroke-dasharray: 4 5;
+    }
+
+    .svg-edge-label {
+      fill: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .svg-edge-flow {
+        stroke-dasharray: 6 6;
+        animation: dash-flow 1.4s linear infinite;
+      }
+      @keyframes dash-flow {
+        from { stroke-dashoffset: 24; }
+        to { stroke-dashoffset: 0; }
+      }
+    }
+
+    .svg-node {
+      cursor: pointer;
+    }
+
+    .svg-node rect {
+      fill: var(--surface);
+      stroke: var(--line-strong);
+      stroke-width: 1.4;
+      rx: 10;
+      ry: 10;
+      transition: fill 160ms var(--ease-out), stroke 160ms var(--ease-out), opacity 160ms var(--ease-out);
+    }
+
+    .svg-node:hover rect {
+      fill: var(--tint);
+      stroke: var(--accent);
+    }
+
+    .svg-node.is-selected rect {
+      fill: var(--accent-soft);
+      stroke: var(--accent);
+      stroke-width: 2.2;
+    }
+
+    .svg-node.is-side rect {
+      fill: var(--side-soft);
+      stroke: var(--side-line);
+    }
+
+    .svg-node.is-side.is-selected rect {
+      stroke: var(--side);
+      stroke-width: 2.2;
+    }
+
+    .svg-node.is-dim {
+      opacity: 0.42;
+    }
+
+    .svg-node-title {
+      fill: var(--ink);
+      font-size: 15.5px;
+      font-weight: 600;
+    }
+
+    .svg-node-sub {
+      fill: var(--muted);
+      font-size: 12.8px;
+      font-weight: 400;
+    }
+
+    .diagram-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px 22px;
+      padding: 12px 4px 2px;
+      border-block-start: 1px solid var(--line);
+      margin-block-start: 12px;
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .legend-line {
+      display: inline-block;
+      width: 20px;
+      height: 0;
+      border-block-end: 2.5px solid var(--accent);
+    }
+
+    .legend-line.is-side {
+      border-color: var(--side);
+    }
+
+    .legend-line.is-muted {
+      border-color: var(--line-strong);
+    }
+
+    .legend-line.is-side-dash {
+      border-block-end: 2.5px dashed var(--side);
+    }
+
+    .legend-line.is-amber-dash {
+      border-block-end: 2.5px dashed var(--amber);
+    }
+
+    /* Inspector panel */
+    .inspector {
+      padding: 26px 28px;
+      position: sticky;
+      top: 92px;
+    }
+
+    .inspector-role {
+      font-size: var(--text-sm);
+      color: var(--accent);
+      font-weight: 600;
+      margin: 0 0 6px;
+    }
+
+    .inspector-role.is-side {
+      color: var(--side);
+    }
+
+    .inspector-title {
+      margin: 0 0 10px;
+      font-size: var(--text-h2);
+      font-weight: 700;
+      line-height: 1.3;
+      color: var(--ink);
+    }
+
+    .inspector-summary {
+      margin: 0 0 16px;
+      font-size: var(--text-body);
+      color: var(--ink);
+    }
+
+    .inspector-list {
+      margin: 0;
+      padding: 16px 0 0;
+      border-block-start: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .inspector-row dt {
+      font-size: var(--text-sm);
+      color: var(--muted);
+      margin: 0 0 2px;
+    }
+
+    .inspector-row dd {
+      margin: 0;
+      font-size: var(--text-body);
+      color: var(--ink);
+      word-break: break-word;
+    }
+
+    /* ============ Tab 2: Flow Walkthrough ============ */
+    .flow-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 16px;
+    }
+
+    .step-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .action-btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background-color: var(--surface);
+      color: var(--ink);
+      border-radius: var(--radius-sm);
+      padding: 7px 14px;
+      font-size: var(--text-sm);
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 160ms var(--ease-out), border-color 160ms var(--ease-out), color 160ms var(--ease-out);
+    }
+
+    .action-btn:hover:not(:disabled) {
+      background-color: var(--tint);
+      border-color: var(--line-strong);
+    }
+
+    .action-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .action-btn.is-primary {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .action-btn.is-primary:hover {
+      opacity: 0.92;
+    }
+
+    .flow-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      gap: 28px;
+      align-items: start;
+    }
+
+    .step-list {
+      margin: 0;
+      padding: 10px;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .step-btn {
+      width: 100%;
+      appearance: none;
+      border: 0;
+      background: transparent;
+      text-align: start;
+      padding: 15px 16px;
+      border-radius: var(--radius-md);
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr);
+      gap: 14px;
+      align-items: start;
+      cursor: pointer;
+      transition: background-color 160ms var(--ease-out);
+    }
+
+    .step-btn:hover {
+      background-color: var(--tint);
+    }
+
+    .step-btn[aria-current="step"] {
+      background-color: var(--accent-soft);
+    }
+
+    .step-num {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: var(--text-sm);
+      font-weight: 700;
+      background-color: var(--tint);
+      color: var(--muted);
+      transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+    }
+
+    .step-btn[aria-current="step"] .step-num {
+      background-color: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .step-label {
+      display: block;
+      font-size: var(--text-body);
+      font-weight: 600;
+      color: var(--ink);
+      line-height: 1.35;
+    }
+
+    .step-actor {
+      display: block;
+      font-size: var(--text-sm);
+      color: var(--muted);
+      margin-block-start: 2px;
+    }
+
+    .flow-detail {
+      padding: 26px 28px;
+      position: sticky;
+      top: 92px;
+    }
+
+    .flow-detail-meta {
+      font-size: var(--text-sm);
+      color: var(--accent);
+      font-weight: 600;
+      margin: 0 0 8px;
+    }
+
+    .flow-detail-title {
+      margin: 0 0 12px;
+      font-size: var(--text-h2);
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .flow-detail-text {
+      margin: 0 0 18px;
+      font-size: var(--text-body);
+      color: var(--ink);
+    }
+
+    .flow-detail-box {
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background-color: var(--tint);
+      font-size: var(--text-sm);
+      color: var(--ink);
+    }
+
+    .flow-detail-box strong {
+      display: block;
+      margin-block-end: 4px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    /* ============ Tab 3: Cache & Delta Chart ============ */
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      background-color: var(--surface);
+      overflow: hidden;
+    }
+
+    .summary-cell {
+      padding: 22px 24px;
+      border-inline-end: 1px solid var(--line);
+    }
+
+    .summary-cell:last-child {
+      border-inline-end: 0;
+    }
+
+    .summary-val {
+      font-size: clamp(1.65rem, 1.4rem + 0.7vw, 2.15rem);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+      color: var(--ink);
+    }
+
+    .summary-val.is-accent { color: var(--accent); }
+    .summary-val.is-amber { color: var(--amber); }
+
+    .summary-label {
+      margin-block-start: 4px;
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+
+    .chart-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.85fr);
+      gap: 28px;
+      align-items: start;
+    }
+
+    .chart-sheet {
+      padding: 24px 26px 20px;
+      overflow-x: auto;
+    }
+
+    .chart-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 16px;
+      margin-block-end: 12px;
+    }
+
+    .chart-title {
+      margin: 0;
+      font-size: var(--text-body);
+      font-weight: 600;
+    }
+
+    .chart-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+
+    .chart-svg {
+      display: block;
+      width: 100%;
+      min-width: 520px;
+      height: auto;
+    }
+
+    .chart-grid-line {
+      stroke: var(--line);
+      stroke-width: 1;
+    }
+
+    .chart-cap-line {
+      stroke: var(--amber);
+      stroke-width: 1.4;
+      stroke-dasharray: 5 5;
+    }
+
+    .chart-axis-text {
+      fill: var(--muted);
+      font-size: 12px;
+    }
+
+    .chart-hit {
+      cursor: pointer;
+    }
+
+    .turn-inspector {
+      padding: 26px 28px;
+    }
+
+    .turn-buttons {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 6px;
+      margin-block: 14px 16px;
+    }
+
+    .turn-chip {
+      appearance: none;
+      border: 1px solid var(--line);
+      background-color: var(--canvas);
+      color: var(--muted);
+      border-radius: 6px;
+      padding: 6px 0;
+      font-size: var(--text-sm);
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out), color 140ms var(--ease-out);
+    }
+
+    .turn-chip:hover {
+      border-color: var(--line-strong);
+      color: var(--ink);
+    }
+
+    .turn-chip[aria-pressed="true"] {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .callout-note {
+      padding: 24px 26px;
+      border-inline-start: 4px solid var(--amber);
+      background-color: var(--amber-soft);
+      border-radius: 0 var(--radius-md) var(--radius-md) 0;
+    }
+
+    .callout-note h3 {
+      margin: 0 0 8px;
+      font-size: var(--text-body);
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .callout-note p {
+      margin: 0;
+      font-size: var(--text-body);
+      color: var(--ink);
+      max-width: 78ch;
+    }
+
+    .rules-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px 32px;
+      padding: 24px 28px;
+    }
+
+    .rule-item h3 {
+      margin: 0 0 4px;
+      font-size: var(--text-body);
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .rule-item p {
+      margin: 0;
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+
+    /* ============ Tab 4: Extensions & Params ============ */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 16px;
+    }
+
+    .search-input {
+      appearance: none;
+      border: 1px solid var(--line);
+      background-color: var(--surface);
+      color: var(--ink);
+      border-radius: var(--radius-sm);
+      padding: 8px 12px;
+      min-width: 240px;
+      font-size: var(--text-sm);
+      transition: border-color 160ms var(--ease-out);
+    }
+
+    .search-input:hover {
+      border-color: var(--line-strong);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: start;
+      font-size: var(--text-body);
+    }
+
+    th {
+      padding: 14px 20px;
+      font-size: var(--text-sm);
+      font-weight: 600;
+      color: var(--muted);
+      border-block-end: 1px solid var(--line);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 14px 20px;
+      border-block-end: 1px solid var(--line);
+      vertical-align: top;
+      color: var(--ink);
+    }
+
+    tbody tr:last-child td {
+      border-block-end: 0;
+    }
+
+    tbody tr:hover {
+      background-color: var(--tint);
+    }
+
+    .status-on {
+      color: var(--side);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .status-off {
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .ref-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .ref-card-head {
+      padding: 16px 20px 10px;
+      margin: 0;
+      font-size: var(--text-body);
+      font-weight: 700;
+      border-block-end: 1px solid var(--line);
+    }
+
+    .footer {
+      max-width: min(1680px, 92vw);
+      margin: 0 auto;
+      padding: 24px 32px 48px;
+      border-block-start: 1px solid var(--line);
+      font-size: var(--text-sm);
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px 20px;
+    }
+
+    /* ============ Responsive ============ */
+    @media (max-width: 960px) {
+      .topo-layout,
+      .flow-grid,
+      .chart-layout,
+      .ref-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .inspector,
+      .flow-detail {
+        position: static;
+      }
+
+      .summary-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .summary-cell:nth-child(2) {
+        border-inline-end: 0;
+      }
+
+      .summary-cell:nth-child(1),
+      .summary-cell:nth-child(2) {
+        border-block-end: 1px solid var(--line);
+      }
+    }
+
+    @media (max-width: 720px) {
+      .topbar-inner {
+        padding: 10px 16px 0;
+        flex-wrap: wrap;
+        gap: 8px 12px;
+      }
+
+      .nav-tabs {
+        order: 3;
+        width: 100%;
+        justify-content: space-between;
+        gap: 0;
+      }
+
+      .tab-btn {
+        padding: 11px 8px;
+        font-size: var(--text-sm);
+      }
+
+      .shell {
+        padding: 20px 16px 48px;
+      }
+
+      .rules-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .search-input {
+        width: 100%;
+      }
+    }
+
+    @media (max-width: 480px) {
+      .summary-strip {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .summary-cell {
+        border-inline-end: 0;
+        border-block-end: 1px solid var(--line);
+      }
+
+      .summary-cell:last-child {
+        border-block-end: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <svg class="brand-mark" width="24" height="24" viewBox="0 0 68 68" aria-hidden="true">
+          <path d="M43 38Q29.74 41.74 26 55Q22.26 41.74 9 38Q22.26 34.26 26 21Q29.74 34.26 43 38Z" fill="currentColor" />
+          <path d="M56.2 24Q50.58 25.58 49 31.2Q47.42 25.58 41.8 24Q47.42 22.42 49 16.8Q50.58 22.42 56.2 24Z" fill="currentColor" opacity="0.72" />
+        </svg>
+        <span class="brand-name">Glimmerisle</span>
+        <span class="brand-ver">v1.0.0</span>
+      </div>
+
+      <div class="nav-tabs" role="tablist" aria-label="架构视图切换">
+        <button id="tab-btn-overview" class="tab-btn" role="tab" type="button" data-tab="overview" aria-selected="true" tabindex="0">系统全景</button>
+        <button id="tab-btn-flows" class="tab-btn" role="tab" type="button" data-tab="flows" aria-selected="false" tabindex="-1">消息链路</button>
+        <button id="tab-btn-cache" class="tab-btn" role="tab" type="button" data-tab="cache" aria-selected="false" tabindex="-1">缓存与增量</button>
+        <button id="tab-btn-catalog" class="tab-btn" role="tab" type="button" data-tab="catalog" aria-selected="false" tabindex="-1">扩展与参数</button>
+      </div>
+
+      <button id="theme-toggle" class="theme-toggle" type="button">
+        <span class="theme-opt-dark">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <span>深色</span>
+        </span>
+        <span class="theme-opt-light">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
+          <span>浅色</span>
+        </span>
+        <span class="sr-only">切换明暗主题</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="page-intro">
+      <h1 class="page-title">微光星屿架构与流程蓝图</h1>
+      <p class="page-meta">2026-12-29 快照 · 本地优先 · 零外部 CDN · 已脱敏</p>
+    </div>
+
+    <!-- ============ PANEL 1: OVERVIEW ============ -->
+    <section id="panel-overview" role="tabpanel" aria-labelledby="tab-btn-overview" tabindex="0">
+      <div class="panel-body">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">双平台接入与四槽位执行拓扑</h2>
+            <p class="section-desc">点击图中任意节点查看它的职责、当前设置与安全边界。切换主轨视角可观察 ACP 与普通 HTTP 的分流差异。</p>
+          </div>
+          <div class="segmented" role="group" aria-label="主轨运行视角">
+            <button type="button" class="seg-btn" data-track="acp" aria-pressed="true">当前主用：本地 ACP 主轨</button>
+            <button type="button" class="seg-btn" data-track="http" aria-pressed="false">随时可切：标准 HTTP 模式</button>
+          </div>
+        </div>
+
+        <div class="topo-layout">
+          <div class="sheet diagram-sheet">
+            <svg class="arch-svg" viewBox="0 0 920 500" role="img" aria-label="Glimmerisle 三层架构流程图">
+              <defs>
+                <marker id="arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="var(--line-strong)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                </marker>
+                <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                </marker>
+                <marker id="arrow-side" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M1 1.5L8.5 5L1 8.5" fill="none" stroke="var(--side)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                </marker>
+              </defs>
+
+              <!-- Column labels -->
+              <text x="115" y="28" text-anchor="middle" class="svg-col-title">接入层（双平台并行）</text>
+              <text x="458" y="28" text-anchor="middle" class="svg-col-title">核心中枢（Glimmerisle v1.0.0）</text>
+              <text x="795" y="28" text-anchor="middle" class="svg-col-title">执行层（主副双轨）</text>
+
+              <!-- Zone backgrounds -->
+              <rect x="18" y="42" width="194" height="432" rx="14" class="svg-zone" />
+              <rect x="246" y="42" width="424" height="432" rx="14" class="svg-zone-hub" />
+              <rect x="704" y="42" width="198" height="432" rx="14" class="svg-zone" />
+
+              <!-- Edges: Left -> Center -->
+              <path d="M115 112 L115 138" class="svg-edge" marker-end="url(#arrow-muted)" />
+              <path d="M115 322 L115 348" class="svg-edge" marker-end="url(#arrow-muted)" />
+              <path d="M196 174 C236 174, 232 121, 268 121" class="svg-edge svg-edge-accent svg-edge-flow" marker-end="url(#arrow-accent)" />
+              <path d="M196 384 C236 384, 232 121, 268 121" class="svg-edge svg-edge-accent svg-edge-flow" marker-end="url(#arrow-accent)" />
+
+              <!-- Edges: Inside Center (Zero crossings!) -->
+              <path d="M355 156 L355 192" class="svg-edge svg-edge-accent" marker-end="url(#arrow-accent)" />
+              <path d="M355 302 L355 266" class="svg-edge" marker-end="url(#arrow-muted)" />
+              <path d="M440 229 L490 229" class="svg-edge svg-edge-accent" marker-end="url(#arrow-accent)" />
+              <path d="M440 337 L490 337" class="svg-edge" marker-end="url(#arrow-muted)" />
+              <path d="M572 372 L572 400" class="svg-edge" marker-end="url(#arrow-muted)" />
+              <path d="M355 372 L355 400" class="svg-edge" marker-end="url(#arrow-muted)" />
+
+              <!-- Edges: Router -> Right Execution Tracks (Clean fan-out, zero overlap!) -->
+              <path id="edge-to-acp" d="M652 214 C686 214, 686 125, 718 125" class="svg-edge svg-edge-accent svg-edge-flow" marker-end="url(#arrow-accent)" />
+              <path id="edge-to-http" d="M652 229 C686 229, 686 261, 718 261" class="svg-edge svg-edge-dim" marker-end="url(#arrow-muted)" />
+              <path id="edge-to-side" d="M652 244 C686 244, 686 398, 718 398" class="svg-edge svg-edge-side svg-edge-flow" marker-end="url(#arrow-side)" />
+
+              <!-- Edge labels -->
+              <text x="803" y="64" text-anchor="middle" class="svg-edge-label">主聊 + 看图</text>
+              <text x="803" y="339" text-anchor="middle" class="svg-edge-label">后台 + 记忆</text>
+
+              <!-- Column 1 Nodes -->
+              <g class="svg-node" role="button" tabindex="0" data-node="qq">
+                <rect x="34" y="60" width="162" height="52" />
+                <text x="115" y="83" text-anchor="middle" class="svg-node-title">QQ 群聊与私聊</text>
+                <text x="115" y="101" text-anchor="middle" class="svg-node-sub">白名单 · 转发 · 语音</text>
+              </g>
+
+              <g class="svg-node" role="button" tabindex="0" data-node="snowluma">
+                <rect x="34" y="140" width="162" height="68" />
+                <text x="115" y="168" text-anchor="middle" class="svg-node-title">SnowLuma 协议端</text>
+                <text x="115" y="188" text-anchor="middle" class="svg-node-sub mono">WS:3001 · HTTP:3000</text>
+              </g>
+
+              <g class="svg-node" role="button" tabindex="0" data-node="telegram">
+                <rect x="34" y="270" width="162" height="52" />
+                <text x="115" y="293" text-anchor="middle" class="svg-node-title">Telegram 私聊与群</text>
+                <text x="115" y="311" text-anchor="middle" class="svg-node-sub">超级群 · 贴纸 · opus</text>
+              </g>
+
+              <g class="svg-node" role="button" tabindex="0" data-node="tgBridge">
+                <rect x="34" y="350" width="162" height="68" />
+                <text x="115" y="378" text-anchor="middle" class="svg-node-title">50-telegram-bridge</text>
+                <text x="115" y="398" text-anchor="middle" class="svg-node-sub">合体传输 · 主人合档</text>
+              </g>
+
+              <!-- Column 2 Nodes -->
+              <g class="svg-node" role="button" tabindex="0" data-node="wake">
+                <rect x="270" y="86" width="170" height="70" />
+                <text x="355" y="115" text-anchor="middle" class="svg-node-title">唤醒与防抖</text>
+                <text x="355" y="136" text-anchor="middle" class="svg-node-sub">覆层 30/40 · 攒句 5s</text>
+              </g>
+
+              <g class="svg-node" role="button" tabindex="0" data-node="prompt">
+                <rect x="270" y="194" width="170" height="70" />
+                <text x="355" y="223" text-anchor="middle" class="svg-node-title">提示词拼装</text>
+                <text x="355" y="244" text-anchor="middle" class="svg-node-sub">前稳后动 · 增量兼容</text>
+              </g>
+
+              <g class="svg-node" role="button" tabindex="0" data-node="extensions">
+                <rect x="270" y="302" width="170" height="70" />
+                <text x="355" y="331" text-anchor="middle" class="svg-node-title">16 个可选扩展</text>
+                <text x="355" y="352" text-anchor="middle" class="svg-node-sub">11 插件 · 5 技能</text>
+              </g>
+
+              <g class="svg-node" role="button" tabindex="0" data-node="router">
+                <rect x="492" y="194" width="160" height="70" />
+                <text x="572" y="223" text-anchor="middle" class="svg-node-title">四槽位协议路由</text>
+                <text x="572" y="244" text-anchor="middle" class="svg-node-sub">acp:// 与 http(s)://</text>
+              </g>
+
+              <g class="svg-node" role="button" tabindex="0" data-node="storage">
+                <rect x="492" y="302" width="160" height="70" />
+                <text x="572" y="331" text-anchor="middle" class="svg-node-title">本地数据与备份</text>
+                <text x="572" y="352" text-anchor="middle" class="svg-node-sub mono">data-v05/ · 留存 200</text>
+              </g>
+
+              <g class="svg-node" role="button" tabindex="0" data-node="console">
+                <rect x="270" y="402" width="382" height="56" />
+                <text x="461" y="426" text-anchor="middle" class="svg-node-title">本地控制台（:3210）</text>
+                <text x="461" y="445" text-anchor="middle" class="svg-node-sub">前厅画框 · 聊天抽屉 · 四槽位设置 · 8 组明暗主题</text>
+              </g>
+
+              <!-- Column 3 Nodes -->
+              <g id="node-acp" class="svg-node is-selected" role="button" tabindex="0" data-node="acp">
+                <rect x="720" y="72" width="166" height="106" />
+                <text x="803" y="102" text-anchor="middle" class="svg-node-title">本地 ACP 主轨</text>
+                <text x="803" y="122" text-anchor="middle" class="svg-node-sub">20-agy-acp-mcp</text>
+                <text x="803" y="141" text-anchor="middle" class="svg-node-sub">3 并发 · 20 轮 · 180k</text>
+                <text x="803" y="160" text-anchor="middle" class="svg-node-sub">原生 MCP + 自带搜索</text>
+              </g>
+
+              <g id="node-http" class="svg-node is-dim" role="button" tabindex="0" data-node="http">
+                <rect x="720" y="218" width="166" height="86" />
+                <text x="803" y="248" text-anchor="middle" class="svg-node-title">标准 HTTP 主轨</text>
+                <text x="803" y="268" text-anchor="middle" class="svg-node-sub">切回即懒休眠 ACP</text>
+                <text x="803" y="287" text-anchor="middle" class="svg-node-sub">兼容方言原生搜索</text>
+              </g>
+
+              <g class="svg-node is-side" role="button" tabindex="0" data-node="sideTrack">
+                <rect x="720" y="348" width="166" height="100" />
+                <text x="803" y="378" text-anchor="middle" class="svg-node-title">独立 HTTP 副轨</text>
+                <text x="803" y="398" text-anchor="middle" class="svg-node-sub">后台扩展与记忆整理</text>
+                <text x="803" y="417" text-anchor="middle" class="svg-node-sub">不驱逐主聊暖会话</text>
+                <text x="803" y="436" text-anchor="middle" class="svg-node-sub mono">备选本地 :18791</text>
+              </g>
+            </svg>
+
+            <div class="diagram-legend" aria-label="图例说明">
+              <span class="legend-item"><span class="legend-line"></span>当前主对话链路</span>
+              <span class="legend-item"><span class="legend-line is-side"></span>独立后台 / 记忆副轨</span>
+              <span class="legend-item"><span class="legend-line is-muted"></span>辅助数据 / 备选链路</span>
+            </div>
+          </div>
+
+          <aside class="sheet inspector" aria-live="polite">
+            <p id="insp-role" class="inspector-role">主轨执行</p>
+            <h3 id="insp-title" class="inspector-title">本地 ACP 主轨</h3>
+            <p id="insp-summary" class="inspector-summary">通过官方 ACP 与标准 stdio MCP 驱动未修改的本地 CLI，按渠道与聊天窗口隔离暖会话。已启用增量发送，第 2 轮起只传新增记录，既省额度又保持连聊语感。</p>
+            <dl class="inspector-list">
+              <div class="inspector-row">
+                <dt>当前配置</dt>
+                <dd id="insp-config">3 并发 / 20 轮 / 180k 上限，思考强度 medium，自带只读联网搜索已开</dd>
+              </div>
+              <div class="inspector-row">
+                <dt>边界与安全</dt>
+                <dd id="insp-boundary">禁用 fs 与 terminal 内置工具，仅放行 glimmerisle MCP 工具与只读搜索</dd>
+              </div>
+              <div class="inspector-row">
+                <dt>关键文件</dt>
+                <dd id="insp-files" class="mono">overrides/20-agy-acp-mcp/</dd>
+              </div>
+            </dl>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PANEL 2: FLOWS ============ -->
+    <section id="panel-flows" role="tabpanel" aria-labelledby="tab-btn-flows" hidden="until-found">
+      <div class="panel-body">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">典型消息链路分步导赏</h2>
+            <p class="section-desc">选一个日常场景，按步骤看消息从收到到发出经历了哪些关键判断。</p>
+          </div>
+          <div class="segmented" role="group" aria-label="选择场景">
+            <button type="button" class="seg-btn" data-scenario="group" aria-pressed="true">群聊热聊与增量复用</button>
+            <button type="button" class="seg-btn" data-scenario="cross" aria-pressed="false">QQ 与 TG 跨端私聊</button>
+            <button type="button" class="seg-btn" data-scenario="background" aria-pressed="false">后台日记与记忆整理</button>
+          </div>
+        </div>
+
+        <div class="flow-controls">
+          <span id="flow-progress" class="page-meta">步骤 1 / 5</span>
+          <div class="step-actions">
+            <button type="button" class="action-btn" id="flow-prev">上一步</button>
+            <button type="button" class="action-btn is-primary" id="flow-next">下一步</button>
+            <button type="button" class="action-btn" id="flow-play">自动播放</button>
+          </div>
+        </div>
+
+        <div class="flow-grid">
+          <div class="sheet">
+            <ol id="flow-steps" class="step-list"></ol>
+          </div>
+          <article class="sheet flow-detail" aria-live="polite">
+            <p id="flow-detail-meta" class="flow-detail-meta"></p>
+            <h3 id="flow-detail-title" class="flow-detail-title"></h3>
+            <p id="flow-detail-text" class="flow-detail-text"></p>
+            <div class="flow-detail-box">
+              <strong>这一步的关键收益</strong>
+              <span id="flow-detail-why"></span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PANEL 3: CACHE & DELTA ============ -->
+    <section id="panel-cache" role="tabpanel" aria-labelledby="tab-btn-cache" hidden="until-found">
+      <div class="panel-body">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">12-29 修复前后真实数据与同类 Bot 参照</h2>
+            <p class="section-desc">对比 Glimmerisle 真机 10 轮实测与 GitHub 公开 Issue 中其他开源聊天 Bot 的常见缓存/上下文痛点（虚线为公开反馈或推算参照）。</p>
+          </div>
+          <div class="segmented" role="group" aria-label="图表对比维度">
+            <button type="button" class="seg-btn" data-chart-mode="tokens" aria-pressed="true">窗口占用对比（k）</button>
+            <button type="button" class="seg-btn" data-chart-mode="cache" aria-pressed="false">缓存命中率对比（%）</button>
+          </div>
+        </div>
+
+        <div class="summary-strip">
+          <div class="summary-cell">
+            <div class="summary-val is-accent">9 / 9</div>
+            <div class="summary-label">第 2 至 10 轮增量命中</div>
+          </div>
+          <div class="summary-cell">
+            <div class="summary-val is-accent">85.5%–95.5%</div>
+            <div class="summary-label">单轮提示词字数压缩</div>
+          </div>
+          <div class="summary-cell">
+            <div class="summary-val">51.5k</div>
+            <div class="summary-label">第 10 轮真实窗口占用</div>
+          </div>
+          <div class="summary-cell">
+            <div class="summary-val is-amber">95.1%</div>
+            <div class="summary-label">第 10 轮缓存命中率</div>
+          </div>
+        </div>
+
+        <div class="chart-layout">
+          <div class="sheet chart-sheet">
+            <div class="chart-header">
+              <h3 id="chart-title" class="chart-title">连续 10 轮单次窗口估算（千 tokens）</h3>
+              <div id="chart-legend" class="chart-legend"></div>
+            </div>
+            <svg id="cache-chart" class="chart-svg" viewBox="0 0 600 280" role="img" aria-label="Glimmerisle 与同类开源聊天 Bot 连续 10 轮折线对比图"></svg>
+          </div>
+
+          <aside class="sheet turn-inspector" aria-live="polite">
+            <h3 class="chart-title">逐轮查看数据</h3>
+            <div id="turn-buttons" class="turn-buttons" role="group" aria-label="选择第1至10轮"></div>
+            <dl class="inspector-list">
+              <div class="inspector-row">
+                <dt id="turn-after-label">Glimmerisle 修复后（实测）</dt>
+                <dd id="turn-after"></dd>
+              </div>
+              <div class="inspector-row">
+                <dt id="turn-before-label">Glimmerisle 修复前（实测）</dt>
+                <dd id="turn-before"></dd>
+              </div>
+              <div class="inspector-row">
+                <dt id="turn-peer-label">同类重度 Bot 参照（推算）</dt>
+                <dd id="turn-peer"></dd>
+              </div>
+              <div class="inspector-row">
+                <dt>本轮变化说明</dt>
+                <dd id="turn-note"></dd>
+              </div>
+            </dl>
+          </aside>
+        </div>
+
+        <div class="callout-note">
+          <h3>为什么一次回复调 5 次工具，卡片上会显示 226k tokens？</h3>
+          <p>大模型每执行完一个工具（比如看图、搜网、记记忆、发消息、结束），都必须把当前上下文连同工具回执再送进模型推理下一步。所以卡片上的 <strong>226,162</strong> 是这 5 步请求的<strong>累计账单</strong>，而不是上下文膨胀到了 226k；这一轮真正的窗口占用只有约 <strong>45k</strong>，且其中 <strong>94.7%</strong> 命中缓存，折算全价输入大约只相当于 <strong>3.3 万 tokens</strong>。</p>
+        </div>
+
+        <div class="sheet table-wrap">
+          <h3 class="ref-card-head">开源聊天 Bot 缓存现状参照（基于 GitHub 公开 Issue 调研）</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>项目 / 类型</th>
+                <th>公开反馈中的缓存表现</th>
+                <th>常见瓶颈与机制</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>AstrBot</td>
+                <td>README 未列实测曲线；Issue #8080 / #8473 / #10847 反馈长期偏低，主动唤醒曾降至 0%</td>
+                <td>默认逐条滑窗裁剪导致前缀偏移；主动唤醒曾将动态历史拼在 system_prompt 之前</td>
+              </tr>
+              <tr>
+                <td>MaiBot（麦麦）生态</td>
+                <td>社区反馈（如 Mai_life #21）常态约 70%，装动态生活插件后跌至约 10%</td>
+                <td>生活或状态插件向前缀注入时间戳与动态字段击穿缓存；官方正以末尾工具载入补救</td>
+              </tr>
+              <tr>
+                <td>LangBot / SillyTavern 等</td>
+                <td>主打插件与多平台，较少公布多轮实测曲线；满窗时常出现新消息未命中</td>
+                <td>动态变量前置或满窗逐条挤出最早消息；通常需人工调整缓存深度与排序</td>
+              </tr>
+              <tr>
+                <td>Glimmerisle（本机实测）</td>
+                <td>12-29 实测第 2 至 10 轮稳在 93.4%–95.1%，单轮字数压缩 85.5%–95.5%</td>
+                <td>静态前缀固定 + 动态块全尾置 + 48/50 锚点滑窗 + delta-prompt 增量发送</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="sheet rules-grid">
+          <div class="rule-item">
+            <h3>系统提示词前稳后动</h3>
+            <p>角色设定与工具清单置顶固定，动态说话人、热梗释义与跨软件摘要全部尾置，确保前缀缓存跨轮稳定。</p>
+          </div>
+          <div class="rule-item">
+            <h3>已读锚点与 50 条滑窗</h3>
+            <p>promptAnchor 锁定前 48 条已读记录基座，追加最多 50 条后再整体滑动，避免局部更新冲刷缓存。</p>
+          </div>
+          <div class="rule-item">
+            <h3>3 并发暖会话防互踢</h3>
+            <p>按渠道生效 maxConcurrentSessions = 3，QQ 双群与 TG 群同时活跃时互不驱逐，减少无谓冷启动。</p>
+          </div>
+          <div class="rule-item">
+            <h3>源头节流降空转</h3>
+            <p>5 秒防抖攒句、3 档 5% 抽样、拦戳一戳，加上 noreply 不续延 3 分钟活跃窗，显著减少无效唤醒。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PANEL 4: CATALOG & PARAMS ============ -->
+    <section id="panel-catalog" role="tabpanel" aria-labelledby="tab-btn-catalog" hidden="until-found">
+      <div class="panel-body">
+        <div class="section-head">
+          <div>
+            <h2 class="section-title">覆盖层与可选扩展目录</h2>
+            <p class="section-desc">全部扩展遵循 enabledByDefault: false，不替用户自动启用或批权限。另有 16 个内置模块随主程序提供。</p>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="segmented" role="group" aria-label="按类型筛选">
+            <button type="button" class="seg-btn" data-cat="all" aria-pressed="true">全部（20）</button>
+            <button type="button" class="seg-btn" data-cat="override" aria-pressed="false">覆盖层（4）</button>
+            <button type="button" class="seg-btn" data-cat="plugin" aria-pressed="false">插件（11）</button>
+            <button type="button" class="seg-btn" data-cat="skill" aria-pressed="false">技能（5）</button>
+          </div>
+          <input id="catalog-search" class="search-input" type="search" placeholder="搜索名称或职责" aria-label="搜索覆盖层或扩展" />
+        </div>
+
+        <div class="sheet table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>名称</th>
+                <th>类型 / 版本</th>
+                <th>本机状态</th>
+                <th>核心职责</th>
+              </tr>
+            </thead>
+            <tbody id="catalog-body"></tbody>
+          </table>
+        </div>
+
+        <div class="ref-grid">
+          <div class="sheet table-wrap">
+            <h3 class="ref-card-head">当前核心运行参数（2026-12-29）</h3>
+            <table>
+              <tbody>
+                <tr><td>ACP 会话池（本机渠道）</td><td class="mono">3 并发 / 20 轮 / 180k</td></tr>
+                <tr><td>ACP 默认值（开源出厂）</td><td class="mono">2 并发 / 8 轮 / 100k</td></tr>
+                <tr><td>历史窗口 / 会话留存</td><td class="mono">48 条 / 200 份</td></tr>
+                <tr><td>防抖 / 抽样 / 活跃窗</td><td>5 秒 / 5% / 3 分钟（noreply 不续延）</td></tr>
+                <tr><td>模型自带联网搜索</td><td>已开启（只读 search_web）</td></tr>
+                <tr><td>独处冷场 / 自动日记</td><td>360 分钟 / 23:30 抽样 10 组互动</td></tr>
+                <tr><td>热重载策略</td><td>关闭（避免 NTFS 误触重扫）</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="sheet table-wrap">
+            <h3 class="ref-card-head">本地端口与安全边界</h3>
+            <table>
+              <tbody>
+                <tr><td>控制台与 API</td><td class="mono">127.0.0.1:3210</td></tr>
+                <tr><td>OneBot 协议端</td><td class="mono">WS :3001 / HTTP :3000</td></tr>
+                <tr><td>原生 MCP 回调</td><td>按需启动的随机本地回环端口</td></tr>
+                <tr><td>备选本地副轨</td><td class="mono">127.0.0.1:18791</td></tr>
+                <tr><td>出站网络校验</td><td>safe-fetch 放行外部 TUN fake-ip，拒真内网</td></tr>
+                <tr><td>面板依赖保护</td><td>不可关闭 album / status / room 三个工具</td></tr>
+                <tr><td>隐私隔离</td><td>本页零 CDN、零外联、不含任何账号与密钥</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>Glimmerisle v1.0.0 · 微光星屿独立开源伴侣架构</span>
+    <span>离线单文件蓝图 · 所有账号、密钥与外部渠道名称已脱敏</span>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* ================= Dark Mode Toggle (2-state against system) ================= */
+      var STORAGE_KEY = 'glimmerisle-color-scheme';
+      var metaScheme = document.querySelector('meta[name="color-scheme"]');
+      var themeBtn = document.getElementById('theme-toggle');
+      var mqlDark = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : { matches: false };
+
+      function currentRenderedScheme() {
+        if (metaScheme.content === 'dark' || metaScheme.content === 'light') return metaScheme.content;
+        return mqlDark.matches ? 'dark' : 'light';
+      }
+
+      if (themeBtn) {
+        themeBtn.addEventListener('click', function () {
+          var target = currentRenderedScheme() === 'dark' ? 'light' : 'dark';
+          var system = mqlDark.matches ? 'dark' : 'light';
+          try {
+            if (target === system) {
+              localStorage.removeItem(STORAGE_KEY);
+              metaScheme.content = 'light dark';
+            } else {
+              localStorage.setItem(STORAGE_KEY, target);
+              metaScheme.content = target;
+            }
+          } catch (e) {
+            metaScheme.content = target === system ? 'light dark' : target;
+          }
+        });
+      }
+
+      window.addEventListener('storage', function (ev) {
+        if (ev.key !== STORAGE_KEY) return;
+        metaScheme.content = (ev.newValue === 'light' || ev.newValue === 'dark') ? ev.newValue : 'light dark';
+      });
+
+      /* ================= Accessible Tabs (hidden="until-found") ================= */
+      var tabButtons = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
+      var tabPanels = tabButtons.map(function (btn) {
+        return document.getElementById('panel-' + btn.dataset.tab);
+      });
+
+      function selectTab(index, moveFocus) {
+        tabButtons.forEach(function (btn, i) {
+          var active = i === index;
+          btn.setAttribute('aria-selected', String(active));
+          btn.tabIndex = active ? 0 : -1;
+          var panel = tabPanels[i];
+          if (active) {
+            panel.hidden = false;
+            panel.tabIndex = 0;
+          } else {
+            panel.hidden = 'until-found';
+            panel.removeAttribute('tabindex');
+          }
+        });
+        if (moveFocus) {
+          tabButtons[index].focus();
+          tabButtons[index].scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+      }
+
+      tabButtons.forEach(function (btn, idx) {
+        btn.addEventListener('click', function () { selectTab(idx, false); });
+        btn.addEventListener('keydown', function (ev) {
+          var next = idx;
+          if (ev.key === 'ArrowRight') next = (idx + 1) % tabButtons.length;
+          else if (ev.key === 'ArrowLeft') next = (idx - 1 + tabButtons.length) % tabButtons.length;
+          else if (ev.key === 'Home') next = 0;
+          else if (ev.key === 'End') next = tabButtons.length - 1;
+          else return;
+          ev.preventDefault();
+          selectTab(next, true);
+        });
+      });
+
+      tabPanels.forEach(function (panel, idx) {
+        panel.addEventListener('beforematch', function () {
+          selectTab(idx, false);
+        });
+      });
+
+      /* ================= Tab 1: Architecture Inspector ================= */
+      var NODE_INFO = {
+        qq: {
+          role: '接入层',
+          side: false,
+          title: 'QQ 群聊与私聊',
+          summary: '支持群聊、私聊、合并转发、动画表情与语音条。仅响应白名单内的会话，避免误触陌生群聊。',
+          config: '白名单隔离，群聊 3 档 5% 抽样',
+          boundary: '账号与私密信息仅留在本机 data-v05/',
+          files: 'data-v05/config.json（仅本机）'
+        },
+        snowluma: {
+          role: '协议转换',
+          side: false,
+          title: 'SnowLuma 协议端',
+          summary: '独立运行在本机，将桌面 QQ 协议转译为标准 OneBot v11 WebSocket 与 HTTP 接口，与主程序解耦。',
+          config: 'WS ws://127.0.0.1:3001 / HTTP http://127.0.0.1:3000',
+          boundary: '仅回环通信，不包含在开源仓源码中',
+          files: 'bundled/transport-onebot/'
+        },
+        telegram: {
+          role: '接入层',
+          side: false,
+          title: 'Telegram 私聊与超级群',
+          summary: '与 QQ 同时在线，支持超级群、转发头、圆视频、贴纸转换与 opus 语音条。',
+          config: '长轮询 getUpdates，支持 blockedUsers 黑名单',
+          boundary: '负数群号规范化隔离，凭据 API 响应脱敏',
+          files: 'overrides/50-telegram-bridge/telegram-client.mjs'
+        },
+        tgBridge: {
+          role: '组合覆盖层 · order 50',
+          side: false,
+          title: '50-telegram-bridge',
+          summary: '把 QQ 与 Telegram 合并成统一双路传输层，并实现主人身份合档与跨软件近期摘要。12-29 起透传 preservesCacheStableTranscript 标记，不再破坏增量发送。',
+          config: '方案 B 共享主人记忆 + 尾置跨端参考',
+          boundary: '仅私聊合档，群聊保持各自独立上下文',
+          files: 'overrides/50-telegram-bridge/index.mjs'
+        },
+        wake: {
+          role: '核心中枢',
+          side: false,
+          title: '唤醒与防抖（覆层 30 / 40）',
+          summary: '拦截戳一戳、精确核验引用回复机器人自己且未 @ 别人时唤醒。5 秒防抖攒句，noreply 不新开也不续延 3 分钟活跃窗。',
+          config: 'wakeDelayMs = 5000，chatActive = 3 分钟',
+          boundary: '按消息 ID 核验 self 与未撤回，防昵称冒充',
+          files: 'overrides/30-no-poke-wake/，40-reply-to-self-wake/'
+        },
+        prompt: {
+          role: '核心中枢',
+          side: false,
+          title: '提示词拼装（前稳后动）',
+          summary: '角色卡 v2.3 与排序后的工具清单固定在系统提示前缀；天气备忘、热梗释义与跨软件摘要全部尾置，保留新版聊天记录索引结构以命中增量发送。',
+          config: 'historyCount = 48，promptAnchor.maxExtraRead = 50',
+          boundary: 'botName 保持「这边」，避免子串误触',
+          files: 'src/kernel/prompt.js，orchestrator.js'
+        },
+        router: {
+          role: '核心中枢',
+          side: false,
+          title: '四槽位协议路由',
+          summary: '主对话、看图、后台扩展、记忆整理四个槽位各自显式指定渠道与模型。目标为 acp:// 走本地 ACP，为 http(s):// 直通标准 HTTP API。',
+          config: '已淘汰隐式 backgroundRoute 黑盒',
+          boundary: '任何协议切换都在控制台直接可见',
+          files: 'src/kernel/llm.js，kernel.js'
+        },
+        extensions: {
+          role: '生态能力',
+          side: false,
+          title: '16 个可选扩展（11 插件 + 5 技能）',
+          summary: '覆盖群聊人格、生活与天气、每日日报长图、热梗词典、3D 小屋、记忆簿、语音条、识图与守夜滚动备份。',
+          config: '全部 enabledByDefault: false，热重载已关',
+          boundary: '左侧面板依赖 album / status / room，不可关闭',
+          files: 'extensions/plugins/，extensions/skills/'
+        },
+        storage: {
+          role: '本地存储',
+          side: false,
+          title: '本地数据与滚动备份',
+          summary: '聊天消息、成员记忆、表情图库与会话日志全部落盘本地。keeper 1.0.5 每 10 分钟滚动备份数据文件并自动跳过密钥与配置。',
+          config: 'keepSessionFiles = 200，备份上限 300MB / 24 份',
+          boundary: '分发与同步开源仓时严格排除 data-v05/',
+          files: 'data-v05/（仅本机）'
+        },
+        console: {
+          role: '桌面控制台',
+          side: false,
+          title: '本地控制台（:3210）',
+          summary: '提供比例自适应前厅画框、带折叠抽屉与双端头像的聊天存档、四槽位模型配置、MBTI 记忆卡片与 8 组明暗配色预设。',
+          config: '监听 http://127.0.0.1:3210',
+          boundary: '仅本机回环访问，设置面板 API 受清单授权限制',
+          files: 'src/console/，ui/panels/'
+        },
+        acp: {
+          role: '主轨执行 · 20-agy-acp-mcp',
+          side: false,
+          title: '本地 ACP 主轨',
+          summary: '通过官方 ACP 与标准 stdio MCP 驱动未修改的本地 CLI，按渠道与聊天窗口隔离暖会话。12-29 恢复增量发送并接通按渠道并发上限。',
+          config: '3 并发 / 20 轮 / 180k 上限，思考 medium，自带只读搜索开',
+          boundary: '禁用 fs 与 terminal，仅批准 glimmerisle MCP 与只读 search_web',
+          files: 'overrides/20-agy-acp-mcp/'
+        },
+        http: {
+          role: '主轨备选',
+          side: false,
+          title: '标准 HTTP 主轨',
+          summary: '当主模型槽位切换为任意 http(s):// 渠道时，20-agy-acp-mcp 自动休眠（零子进程、零磁盘产物），直接走标准 HTTP 对话与方言搜索。',
+          config: '支持 OpenAI 兼容端点与方言原生搜索参数',
+          boundary: '400/422 拒参自动剥离搜索字段并重发',
+          files: 'src/kernel/llm.js，bundled/llm-dialects/'
+        },
+        sideTrack: {
+          role: '副轨执行 · 隔离通道',
+          side: true,
+          title: '独立 HTTP 副轨',
+          summary: '承接后台扩展（生活计划、自动日记）与记忆整理任务，与主聊会话池彻底隔离，绝不驱逐正在热聊的 ACP 暖会话。',
+          config: '独立 HTTP 渠道（另备本机副轨 :18791 可切回）',
+          boundary: '仅处理非流式文本，失败显式报错不伪造保存',
+          files: 'bundled/memory-service/，integrations/'
+        }
+      };
+
+      var svgNodes = Array.prototype.slice.call(document.querySelectorAll('.svg-node'));
+      var inspRole = document.getElementById('insp-role');
+      var inspTitle = document.getElementById('insp-title');
+      var inspSummary = document.getElementById('insp-summary');
+      var inspConfig = document.getElementById('insp-config');
+      var inspBoundary = document.getElementById('insp-boundary');
+      var inspFiles = document.getElementById('insp-files');
+
+      function showNode(id) {
+        var info = NODE_INFO[id];
+        if (!info) return;
+        svgNodes.forEach(function (g) {
+          g.classList.toggle('is-selected', g.dataset.node === id);
+        });
+        inspRole.textContent = info.role;
+        inspRole.classList.toggle('is-side', info.side);
+        inspTitle.textContent = info.title;
+        inspSummary.textContent = info.summary;
+        inspConfig.textContent = info.config;
+        inspBoundary.textContent = info.boundary;
+        inspFiles.textContent = info.files;
+      }
+
+      svgNodes.forEach(function (g) {
+        g.addEventListener('click', function () { showNode(g.dataset.node); });
+        g.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            showNode(g.dataset.node);
+          }
+        });
+      });
+
+      var trackButtons = Array.prototype.slice.call(document.querySelectorAll('[data-track]'));
+      var edgeAcp = document.getElementById('edge-to-acp');
+      var edgeHttp = document.getElementById('edge-to-http');
+      var nodeAcp = document.getElementById('node-acp');
+      var nodeHttp = document.getElementById('node-http');
+
+      trackButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var mode = btn.dataset.track;
+          trackButtons.forEach(function (b) {
+            b.setAttribute('aria-pressed', String(b === btn));
+          });
+          var isAcp = mode === 'acp';
+          edgeAcp.className.baseVal = isAcp ? 'svg-edge svg-edge-accent svg-edge-flow' : 'svg-edge svg-edge-dim';
+          edgeAcp.setAttribute('marker-end', isAcp ? 'url(#arrow-accent)' : 'url(#arrow-muted)');
+          edgeHttp.className.baseVal = !isAcp ? 'svg-edge svg-edge-accent svg-edge-flow' : 'svg-edge svg-edge-dim';
+          edgeHttp.setAttribute('marker-end', !isAcp ? 'url(#arrow-accent)' : 'url(#arrow-muted)');
+          nodeAcp.classList.toggle('is-dim', !isAcp);
+          nodeHttp.classList.toggle('is-dim', isAcp);
+          showNode(isAcp ? 'acp' : 'http');
+        });
+      });
+
+      /* ================= Tab 2: Flow Walkthrough ================= */
+      var SCENARIOS = {
+        group: [
+          {
+            title: '群消息进入并做 5 秒防抖攒句',
+            actor: 'SnowLuma / TG 长轮询 → 唤醒层',
+            text: '普通消息按 3 档 5% 抽样判定；@我、引用回复我（覆层 40 严格核验 messageId）或活跃窗内消息直接进入 5 秒攒批，把连发几句话合成一轮处理。',
+            why: '戳一戳被覆层 30 拦截，noreply 不再续延 3 分钟活跃窗，显著降低空转请求。'
+          },
+          {
+            title: '拼装新版聊天记录与尾置注入',
+            actor: 'orchestrator.js → 扩展钩子',
+            text: '前段保持角色卡、工具清单、表情清单与 48 条已读基座稳定；动态说话人、热梗释义与天气备忘只追加到消息尾部。',
+            why: 'preserveCacheStableTranscript 标记让 50-telegram-bridge 包装后仍保留【聊天记录】结构。'
+          },
+          {
+            title: '命中 3 槽位 ACP 暖会话',
+            actor: '20-agy-acp-mcp / session-pool',
+            text: '按渠道配置、聊天窗口和系统提示哈希查找空闲暖会话。3 个槽位可同时保活 QQ 双群与 TG 群，不会因为跨群一句话就互相驱逐。',
+            why: '免去冷启动耗时与整段前缀重暖。'
+          },
+          {
+            title: 'delta-prompt 仅发送新增几百字',
+            actor: 'delta-prompt.mjs',
+            text: '对比上一轮快照，跳过没变的表情清单、记忆与历史记录，只把新增的几条消息、未读标识与变更的尾部提示发给本地 ACP。',
+            why: '真机实测单轮输入字数压缩 85.5% 至 95.5%，上下文增速从 +7k 降到约 +1.5k。'
+          },
+          {
+            title: 'MCP 回调工具并回写窗口占用',
+            actor: '本地 ACP CLI → stdio MCP → 群聊',
+            text: '模型按需调用只读搜索、看图、记记忆或 send_message 与 finish。收尾时按单次窗口核算 lastContextTokens，不误按多步累计账单顶满。',
+            why: '连聊 10 轮窗口仅 51.5k，缓存命中率稳步升至 95.1%。'
+          }
+        ],
+        cross: [
+          {
+            title: 'Telegram 私聊消息接入',
+            actor: '50-telegram-bridge',
+            text: '通过 getUpdates 接收私聊文本、图片或语音，识别发送者并检查 blockedUsers 黑名单。',
+            why: '与 QQ 端同时在线，互不阻塞。'
+          },
+          {
+            title: '主人身份合档读取共享记忆',
+            actor: 'identity-bridge.mjs → memory store',
+            text: '命中 ownerLinks 映射后，将 TG 私聊的成员记忆读写路由到同一份规范档案，两边看到的偏好与长期事件完全一致。',
+            why: '避免双端记忆分裂成两个「她」。'
+          },
+          {
+            title: '尾部轻附跨软件近期参考',
+            actor: 'wrapUserPrompt',
+            text: '若另一端在 180 分钟内刚聊过天，只截取最近几条放在【已读信息】之后、【当前时间】之前，不改动系统前缀。',
+            why: '衔接话题自然，且未变化时会被 delta-prompt 自动省略。'
+          },
+          {
+            title: '返回当前软件并保留暖会话',
+            actor: '双路传输门面 → TG sendMessage',
+            text: '回复仍精准发回当前对话的软件与会话，本轮 ACP 暖会话照常留在 3 槽位会话池里等待下一句。',
+            why: '兼顾跨端连贯体验与高缓存命中。'
+          }
+        ],
+        background: [
+          {
+            title: '定时或闲时触发后台任务',
+            actor: 'her-life / memory-book / 记忆整理',
+            text: '例如每晚 23:30 自动写日记（抽样当天最多 10 组真实互动）、独处生活状态更新或记忆整理。',
+            why: '低优先级任务不抢占前台聊天的响应速度。'
+          },
+          {
+            title: '四槽位显式分流至独立 HTTP 副轨',
+            actor: 'src/kernel/llm.js',
+            text: '后台扩展与记忆整理槽位明确指向独立 HTTP 渠道，不带工具列表、非流式文本执行。',
+            why: '彻底绕开主聊的本地 ACP 会话池，绝不驱逐热会话。'
+          },
+          {
+            title: '严格校验回执再落盘',
+            actor: 'memory-book / memory store',
+            text: '上游报错、超时或空内容时直接记日志报错，不把失败结果伪装成正常日记或记忆覆盖旧数据。',
+            why: '守住长期档案的真实性与完整性。'
+          },
+          {
+            title: '自动滚动备份与日常巡检',
+            actor: 'keeper@1.0.5',
+            text: '每 10 分钟滚动备份 messages、memory 与 plugins/*/kv.json，自动跳过含密钥的配置与账号文件。',
+            why: '容量封顶 300MB / 24 份，数据安全且不挤爆磁盘。'
+          }
+        ]
+      };
+
+      var activeScenario = 'group';
+      var activeStep = 0;
+      var playTimer = null;
+
+      var scenarioButtons = Array.prototype.slice.call(document.querySelectorAll('[data-scenario]'));
+      var flowStepsEl = document.getElementById('flow-steps');
+      var flowProgressEl = document.getElementById('flow-progress');
+      var flowDetailMeta = document.getElementById('flow-detail-meta');
+      var flowDetailTitle = document.getElementById('flow-detail-title');
+      var flowDetailText = document.getElementById('flow-detail-text');
+      var flowDetailWhy = document.getElementById('flow-detail-why');
+      var flowPrev = document.getElementById('flow-prev');
+      var flowNext = document.getElementById('flow-next');
+      var flowPlay = document.getElementById('flow-play');
+
+      function stopPlay() {
+        if (playTimer !== null) {
+          clearInterval(playTimer);
+          playTimer = null;
+        }
+        flowPlay.textContent = '自动播放';
+      }
+
+      function renderFlow() {
+        var list = SCENARIOS[activeScenario];
+        if (activeStep >= list.length) activeStep = list.length - 1;
+        flowStepsEl.textContent = '';
+        list.forEach(function (step, i) {
+          var li = document.createElement('li');
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'step-btn';
+          if (i === activeStep) btn.setAttribute('aria-current', 'step');
+          var num = document.createElement('span');
+          num.className = 'step-num';
+          num.textContent = String(i + 1);
+          var textWrap = document.createElement('span');
+          var lbl = document.createElement('span');
+          lbl.className = 'step-label';
+          lbl.textContent = step.title;
+          var act = document.createElement('span');
+          act.className = 'step-actor';
+          act.textContent = step.actor;
+          textWrap.appendChild(lbl);
+          textWrap.appendChild(act);
+          btn.appendChild(num);
+          btn.appendChild(textWrap);
+          btn.addEventListener('click', function () {
+            stopPlay();
+            activeStep = i;
+            renderFlow();
+          });
+          li.appendChild(btn);
+          flowStepsEl.appendChild(li);
+        });
+
+        var cur = list[activeStep];
+        flowProgressEl.textContent = '步骤 ' + (activeStep + 1) + ' / ' + list.length;
+        flowDetailMeta.textContent = '第 ' + (activeStep + 1) + ' 步 · ' + cur.actor;
+        flowDetailTitle.textContent = cur.title;
+        flowDetailText.textContent = cur.text;
+        flowDetailWhy.textContent = cur.why;
+        flowPrev.disabled = activeStep === 0;
+        flowNext.disabled = activeStep === list.length - 1;
+      }
+
+      scenarioButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          stopPlay();
+          activeScenario = btn.dataset.scenario;
+          activeStep = 0;
+          scenarioButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+          renderFlow();
+        });
+      });
+
+      flowPrev.addEventListener('click', function () {
+        stopPlay();
+        if (activeStep > 0) { activeStep -= 1; renderFlow(); }
+      });
+
+      flowNext.addEventListener('click', function () {
+        stopPlay();
+        var list = SCENARIOS[activeScenario];
+        if (activeStep < list.length - 1) { activeStep += 1; renderFlow(); }
+      });
+
+      flowPlay.addEventListener('click', function () {
+        if (playTimer !== null) {
+          stopPlay();
+          return;
+        }
+        flowPlay.textContent = '暂停';
+        playTimer = setInterval(function () {
+          var list = SCENARIOS[activeScenario];
+          activeStep = (activeStep + 1) % list.length;
+          renderFlow();
+        }, 2600);
+      });
+
+      renderFlow();
+
+      /* ================= Tab 3: Cache & Delta Chart ================= */
+      var TURNS = [
+        { t: 1, before: 40, after: 40, peerTokens: 40, cacheNum: 62.7, baseCache: 0, badCache: 0, cache: '62.7%', delta: '首轮建快照（49 条记录）', note: '冷启动发送完整前缀与聊天记录，建立增量基准快照。' },
+        { t: 2, before: 48, after: 37.4, peerTokens: 48, cacheNum: 93.4, baseCache: 68, badCache: 10, cache: '93.4%', delta: '5,972 → 302 字（压缩 94.9%）', note: '仅发送新增 3 条消息，缓存命中立刻跃升至 93.4%。' },
+        { t: 3, before: 56, after: 38.2, peerTokens: 56, cacheNum: 93.5, baseCache: 70, badCache: 12, cache: '93.5%', delta: '6,139 → 325 字（压缩 94.7%）', note: '修复前与无增量参照已涨至 56k，修复后几乎原地踏步。' },
+        { t: 4, before: 64, after: 39.5, peerTokens: 64, cacheNum: 94.3, baseCache: 70, badCache: 8, cache: '94.3%', delta: '6,349 → 368 字（压缩 94.2%）', note: '含 3 次工具调用，实际窗口仍不到 40k。' },
+        { t: 5, before: 72, after: 41.3, peerTokens: 72, cacheNum: 94.3, baseCache: 68, badCache: 11, cache: '94.3%', delta: '6,681 → 971 字（压缩 85.5%）', note: '含动态块更新，仅重发变化段落。' },
+        { t: 6, before: 80, after: 42.2, peerTokens: 80, cacheNum: 94.4, baseCache: 65, badCache: 9, cache: '94.4%', delta: '6,888 → 365 字（压缩 94.7%）', note: '修复前此时已逼近旧 100k 上限的 80%。' },
+        { t: 7, before: 86, after: 43.0, peerTokens: 88, cacheNum: 94.4, baseCache: 62, badCache: 10, cache: '94.4%', delta: '7,070 → 340 字（压缩 95.2%）', note: '单轮压缩率达 95.2%，曲线平缓。' },
+        { t: 8, before: 93, after: 45.0, peerTokens: 96, cacheNum: 94.7, baseCache: 58, badCache: 8, cache: '94.7%', delta: '7,237 → 325 字（压缩 95.5%）', note: '本轮 5 次工具调用累计显示 226k，实际窗口仅约 45k。' },
+        { t: 9, before: 57, after: 48.0, peerTokens: 104, cacheNum: 95.0, baseCache: 55, badCache: 12, cache: '95.0%', delta: '7,637 → 957 字（压缩 87.5%）', note: '无增量参照突破 100k，修复前撞 8 轮线重置；修复后平滑复用。' },
+        { t: 10, before: 45, after: 51.5, peerTokens: 112, cacheNum: 95.1, baseCache: 52, badCache: 10, cache: '95.1%', delta: '7,913 → 928 字（压缩 88.3%）', note: '聊满 10 轮窗口仅 51.5k，距 180k 上限仍有充裕空间。' }
+      ];
+
+      var chartMode = 'tokens';
+      var selectedTurn = 9;
+      var chartModeButtons = Array.prototype.slice.call(document.querySelectorAll('[data-chart-mode]'));
+      var chartTitleEl = document.getElementById('chart-title');
+      var chartLegendEl = document.getElementById('chart-legend');
+      var chartSvg = document.getElementById('cache-chart');
+      var turnButtonsWrap = document.getElementById('turn-buttons');
+      var turnAfterLabelEl = document.getElementById('turn-after-label');
+      var turnAfterEl = document.getElementById('turn-after');
+      var turnBeforeLabelEl = document.getElementById('turn-before-label');
+      var turnBeforeEl = document.getElementById('turn-before');
+      var turnPeerLabelEl = document.getElementById('turn-peer-label');
+      var turnPeerEl = document.getElementById('turn-peer');
+      var turnNoteEl = document.getElementById('turn-note');
+
+      function setLegend(items) {
+        chartLegendEl.textContent = '';
+        items.forEach(function (it) {
+          var span = document.createElement('span');
+          span.className = 'legend-item';
+          var line = document.createElement('span');
+          line.className = 'legend-line' + (it.cls ? ' ' + it.cls : '');
+          span.appendChild(line);
+          span.appendChild(document.createTextNode(it.text));
+          chartLegendEl.appendChild(span);
+        });
+      }
+
+      function renderChart() {
+        var isCache = chartMode === 'cache';
+        var W = 600, H = 280, padL = 48, padR = 24, padT = 22, padB = 36;
+        var plotW = W - padL - padR;
+        var plotH = H - padT - padB;
+        var maxY = isCache ? 100 : 120;
+        var xOf = function (i) { return padL + (i / (TURNS.length - 1)) * plotW; };
+        var yOf = function (v) { return padT + plotH - (v / maxY) * plotH; };
+
+        var ns = 'http://www.w3.org/2000/svg';
+        function el(tag, attrs, text) {
+          var node = document.createElementNS(ns, tag);
+          if (attrs) Object.keys(attrs).forEach(function (k) { node.setAttribute(k, String(attrs[k])); });
+          if (text !== undefined) node.textContent = text;
+          return node;
+        }
+
+        if (isCache) {
+          chartTitleEl.textContent = '连续 10 轮前缀缓存命中率对比（%）';
+          setLegend([
+            { cls: '', text: 'Glimmerisle 实测' },
+            { cls: 'is-side-dash', text: '开源 Bot 常规无生活插件区间（社区约 70% 基线）' },
+            { cls: 'is-amber-dash', text: '动态前缀污染场景（Issue 实报 0%–15%）' }
+          ]);
+        } else {
+          chartTitleEl.textContent = '连续 10 轮单次窗口估算（千 tokens）';
+          setLegend([
+            { cls: '', text: '修复后（增量 9/9 命中）' },
+            { cls: 'is-muted', text: '修复前（第 9 轮强制重置）' },
+            { cls: 'is-amber-dash', text: '无增量重发参照（同等 40k 重度设定推算）' }
+          ]);
+        }
+
+        chartSvg.textContent = '';
+
+        var ticks = isCache ? [0, 25, 50, 75, 100] : [0, 30, 60, 90, 120];
+        ticks.forEach(function (v) {
+          var y = yOf(v);
+          chartSvg.appendChild(el('line', { x1: padL, y1: y, x2: W - padR, y2: y, class: 'chart-grid-line' }));
+          chartSvg.appendChild(el('text', { x: padL - 8, y: y + 4, 'text-anchor': 'end', class: 'chart-axis-text' }, isCache ? (v + '%') : (v + 'k')));
+        });
+
+        if (!isCache) {
+          var capY = yOf(100);
+          chartSvg.appendChild(el('line', { x1: padL, y1: capY, x2: W - padR, y2: capY, class: 'chart-cap-line' }));
+          chartSvg.appendChild(el('text', { x: padL + 6, y: capY - 6, 'text-anchor': 'start', fill: 'var(--amber)', 'font-size': '11.5' }, '旧上限 100k'));
+        }
+
+        // Vertical highlight guide for selected turn
+        var selX = xOf(selectedTurn);
+        chartSvg.appendChild(el('line', { x1: selX, y1: padT, x2: selX, y2: H - padB, stroke: 'var(--accent)', 'stroke-width': '1.2', 'stroke-dasharray': '3 3', opacity: '0.55' }));
+
+        var mkPath = function (fn) {
+          return TURNS.map(function (d, i) { return (i === 0 ? 'M' : 'L') + xOf(i).toFixed(1) + ' ' + yOf(fn(d)).toFixed(1); }).join(' ');
+        };
+
+        if (isCache) {
+          chartSvg.appendChild(el('path', { d: mkPath(function (d) { return d.badCache; }), fill: 'none', stroke: 'var(--amber)', 'stroke-width': '2.2', 'stroke-dasharray': '6 5', 'stroke-linejoin': 'round' }));
+          chartSvg.appendChild(el('path', { d: mkPath(function (d) { return d.baseCache; }), fill: 'none', stroke: 'var(--side)', 'stroke-width': '2.2', 'stroke-dasharray': '6 5', 'stroke-linejoin': 'round' }));
+          chartSvg.appendChild(el('path', { d: mkPath(function (d) { return d.cacheNum; }), fill: 'none', stroke: 'var(--accent)', 'stroke-width': '2.8', 'stroke-linejoin': 'round' }));
+        } else {
+          chartSvg.appendChild(el('path', { d: mkPath(function (d) { return d.peerTokens; }), fill: 'none', stroke: 'var(--amber)', 'stroke-width': '2.2', 'stroke-dasharray': '6 5', 'stroke-linejoin': 'round' }));
+          chartSvg.appendChild(el('path', { d: mkPath(function (d) { return d.before; }), fill: 'none', stroke: 'var(--line-strong)', 'stroke-width': '2.4', 'stroke-linejoin': 'round' }));
+          chartSvg.appendChild(el('path', { d: mkPath(function (d) { return d.after; }), fill: 'none', stroke: 'var(--accent)', 'stroke-width': '2.8', 'stroke-linejoin': 'round' }));
+        }
+
+        TURNS.forEach(function (d, i) {
+          var x = xOf(i);
+          var isSel = i === selectedTurn;
+          chartSvg.appendChild(el('text', { x: x, y: H - 12, 'text-anchor': 'middle', class: 'chart-axis-text', fill: isSel ? 'var(--accent)' : 'var(--muted)', 'font-weight': isSel ? '700' : '400' }, '第' + d.t + '轮'));
+          if (isCache) {
+            chartSvg.appendChild(el('circle', { cx: x, cy: yOf(d.badCache), r: isSel ? 5 : 3.2, fill: 'var(--surface)', stroke: 'var(--amber)', 'stroke-width': '2' }));
+            chartSvg.appendChild(el('circle', { cx: x, cy: yOf(d.baseCache), r: isSel ? 5 : 3.2, fill: 'var(--surface)', stroke: 'var(--side)', 'stroke-width': '2' }));
+            chartSvg.appendChild(el('circle', { cx: x, cy: yOf(d.cacheNum), r: isSel ? 6.5 : 4, fill: isSel ? 'var(--accent)' : 'var(--surface)', stroke: 'var(--accent)', 'stroke-width': '2.2' }));
+          } else {
+            chartSvg.appendChild(el('circle', { cx: x, cy: yOf(d.peerTokens), r: isSel ? 5 : 3.2, fill: 'var(--surface)', stroke: 'var(--amber)', 'stroke-width': '2' }));
+            chartSvg.appendChild(el('circle', { cx: x, cy: yOf(d.before), r: isSel ? 5.5 : 3.5, fill: 'var(--surface)', stroke: 'var(--line-strong)', 'stroke-width': '2' }));
+            chartSvg.appendChild(el('circle', { cx: x, cy: yOf(d.after), r: isSel ? 6.5 : 4, fill: isSel ? 'var(--accent)' : 'var(--surface)', stroke: 'var(--accent)', 'stroke-width': '2.2' }));
+          }
+
+          var hit = el('rect', { x: x - 24, y: padT, width: 48, height: plotH + 24, fill: 'transparent', class: 'chart-hit' });
+          hit.addEventListener('click', function () { selectedTurn = i; renderChart(); renderTurnInspector(); });
+          chartSvg.appendChild(hit);
+        });
+      }
+
+      function renderTurnInspector() {
+        var isCache = chartMode === 'cache';
+        turnButtonsWrap.textContent = '';
+        TURNS.forEach(function (d, i) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'turn-chip';
+          btn.textContent = 'R' + d.t;
+          btn.setAttribute('aria-pressed', String(i === selectedTurn));
+          btn.addEventListener('click', function () {
+            selectedTurn = i;
+            renderChart();
+            renderTurnInspector();
+          });
+          turnButtonsWrap.appendChild(btn);
+        });
+
+        var cur = TURNS[selectedTurn];
+        if (isCache) {
+          turnAfterLabelEl.textContent = 'Glimmerisle 实测';
+          turnAfterEl.textContent = '缓存命中 ' + cur.cache + ' · 窗口 ' + cur.after + 'k';
+          turnBeforeLabelEl.textContent = '开源 Bot 常规基线（参照）';
+          turnBeforeEl.textContent = '约 ' + cur.baseCache + '%（无生活插件，滑窗后缓降）';
+          turnPeerLabelEl.textContent = '动态前缀污染场景（Issue 参照）';
+          turnPeerEl.textContent = '约 ' + cur.badCache + '%（0%–15% 区间）';
+        } else {
+          turnAfterLabelEl.textContent = 'Glimmerisle 修复后（实测）';
+          turnAfterEl.textContent = cur.after + 'k tokens · 缓存命中 ' + cur.cache + ' · ' + cur.delta;
+          turnBeforeLabelEl.textContent = 'Glimmerisle 修复前（实测）';
+          turnBeforeEl.textContent = '约 ' + cur.before + 'k tokens（无增量压缩）';
+          turnPeerLabelEl.textContent = '无增量重发参照（推算）';
+          turnPeerEl.textContent = '约 ' + cur.peerTokens + 'k tokens（同等 40k 重度设定）';
+        }
+        turnNoteEl.textContent = cur.note;
+      }
+
+      chartModeButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          chartMode = btn.dataset.chartMode;
+          chartModeButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+          renderChart();
+          renderTurnInspector();
+        });
+      });
+
+      renderChart();
+      renderTurnInspector();
+
+      /* ================= Tab 4: Catalog Filter ================= */
+      var CATALOG = [
+        { name: '20-agy-acp-mcp', cat: 'override', label: '覆盖层 / order 20', on: true, desc: '原生 ACP + stdio MCP + 增量发送 + 只读自带搜索' },
+        { name: '30-no-poke-wake', cat: 'override', label: '覆盖层 / order 30', on: true, desc: '拦截戳一戳，避免无效唤醒' },
+        { name: '40-reply-to-self-wake', cat: 'override', label: '覆盖层 / order 40', on: true, desc: '引用回复机器人自己且未 @ 别人时唤醒' },
+        { name: '50-telegram-bridge', cat: 'override', label: '覆盖层 / order 50', on: true, desc: 'QQ + TG 双平台并行、主人合档、透传增量标记' },
+        { name: 'ai-meme-lore', cat: 'plugin', label: '插件 / 1.0.0', on: true, desc: '热梗词典，提及才在尾部附释义，平时零缓存破坏' },
+        { name: 'cross-strait-lexicon', cat: 'plugin', label: '插件 / 1.0.0', on: false, desc: '两岸用语对照提醒（不经大模型，当前停用）' },
+        { name: 'group-daily-digest', cat: 'plugin', label: '插件 / 1.0.0', on: true, desc: '凌晨静默生成跟随主题配色的群聊日报长图' },
+        { name: 'group-persona', cat: 'plugin', label: '插件 / 1.4.4', on: true, desc: '群聊说话方式、情绪档位与成员印象注入' },
+        { name: 'her-life', cat: 'plugin', label: '插件 / 2.6.5', on: true, desc: '独处生活状态机、和风天气、节假日与冷场 360m 触发' },
+        { name: 'soulmate', cat: 'plugin', label: '插件 / 2.2.3', on: true, desc: '主人与伴侣身份识别及认证能力' },
+        { name: 'ai-status', cat: 'plugin', label: '插件 / 2.8.1', on: true, desc: '状态卡片与费用统计，清洗模型展示名' },
+        { name: 'send-format-guard', cat: 'plugin', label: '插件 / 1.2.1', on: true, desc: 'send_message 参数与格式守卫' },
+        { name: 'keeper', cat: 'plugin', label: '插件 / 1.0.5', on: true, desc: '看门狗巡检与跳过密钥的 10 分钟滚动备份' },
+        { name: 'sticker-collector', cat: 'plugin', label: '插件 / 1.2.0', on: true, desc: '本地表情收藏与置顶管理面板' },
+        { name: 'glimmerisle-room', cat: 'plugin', label: '插件 / 1.4.0', on: true, desc: '3D 体素和室小屋，只读联动生活与长期精华' },
+        { name: 'anime-trace', cat: 'skill', label: '技能 / 1.0.0', on: true, desc: 'AnimeTrace 二次元角色与作品识图' },
+        { name: 'memory-book', cat: 'skill', label: '技能 / 2.5.0', on: true, desc: '长期记忆、★ 退星归档、23:30 自动日记抽样 10 组互动' },
+        { name: 'voice-note', cat: 'skill', label: '技能 / 1.3.2', on: true, desc: '语音条合成发送（兼容 TG opus 语音）' },
+        { name: 'kb-library', cat: 'skill', label: '技能 / 1.0.2', on: true, desc: '本地只读资料库检索（当前索引 14 份）' },
+        { name: 'group-peek', cat: 'skill', label: '技能 / 1.0.1', on: true, desc: '群公告与群文件只读查询' }
+      ];
+
+      var activeCat = 'all';
+      var catButtons = Array.prototype.slice.call(document.querySelectorAll('[data-cat]'));
+      var searchInput = document.getElementById('catalog-search');
+      var catalogBody = document.getElementById('catalog-body');
+
+      function renderCatalog() {
+        var q = searchInput.value.trim().toLowerCase();
+        var rows = CATALOG.filter(function (item) {
+          if (activeCat !== 'all' && item.cat !== activeCat) return false;
+          if (!q) return true;
+          return (item.name + ' ' + item.label + ' ' + item.desc).toLowerCase().includes(q);
+        });
+
+        catalogBody.textContent = '';
+        if (rows.length === 0) {
+          var emptyTr = document.createElement('tr');
+          var emptyTd = document.createElement('td');
+          emptyTd.colSpan = 4;
+          emptyTd.textContent = '没有匹配的扩展或覆盖层';
+          emptyTd.style.color = 'var(--muted)';
+          emptyTr.appendChild(emptyTd);
+          catalogBody.appendChild(emptyTr);
+          return;
+        }
+
+        rows.forEach(function (item) {
+          var tr = document.createElement('tr');
+          var tdName = document.createElement('td');
+          tdName.className = 'mono';
+          tdName.textContent = item.name;
+          var tdLabel = document.createElement('td');
+          tdLabel.textContent = item.label;
+          var tdState = document.createElement('td');
+          tdState.className = item.on ? 'status-on' : 'status-off';
+          tdState.textContent = item.on ? '已启用' : '已停用';
+          var tdDesc = document.createElement('td');
+          tdDesc.textContent = item.desc;
+          tr.appendChild(tdName);
+          tr.appendChild(tdLabel);
+          tr.appendChild(tdState);
+          tr.appendChild(tdDesc);
+          catalogBody.appendChild(tr);
+        });
+      }
+
+      catButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          activeCat = btn.dataset.cat;
+          catButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b === btn)); });
+          renderCatalog();
+        });
+      });
+
+      searchInput.addEventListener('input', renderCatalog);
+      renderCatalog();
+    })();
+  </script>
+</body>
+</html>

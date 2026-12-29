@@ -77,6 +77,7 @@ export function buildDefaultConfig({ portOffset = 0, personaText = '' } = {}) {
       allowAllGroups: false,
       denyPrivate: [],
       denyGroups: [],
+      blockedUsers: [],
       ownerLinks: [],
       crossPlatformContext: {
         enabled: true,

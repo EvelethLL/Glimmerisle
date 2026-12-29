@@ -19,7 +19,7 @@ const rangeControl=$('#range'),metrics=$('#metrics'),cards=new Map(),tables=new 
 function summary(total){return `成本 ${money(total.cost)} · ${tokens(total.runs)} 次运行 / ${tokens(total.exactCalls)} 次模型调用 · 输入 ${tokens(total.promptTokens)} / 输出 ${tokens(total.completionTokens)} / 缓存 ${tokens(total.cachedTokens)} Tokens · 命中 ${rate(total)}`;}
 function dimensionKey(value,dim){const field={chat:'chatKey',model:'model',day:'day',hour:'hour',session:'sessionId',provider:'provider'}[dim];return value[field]??value.key??(dim==='session'?value.id:dim==='provider'?value.vendor:dim==='chat'?value.chat:undefined)??'';}
 function providerScope(value,dim){return dim==='model'&&value.modelKey!==undefined?(value.provider??''):undefined;}
-function rowLabel(value,dim){const key=String(dimensionKey(value,dim));if(dim==='chat')return value.chatName||(/^(group|private):/.test(key)?formatSessionChat({chatKey:key}):'未知会话');if(dim==='model')return `${value.provider?providerLabel(value)+'：':''}${modelLabel(value)}`;if(dim==='provider')return providerLabel(value);return value.title||value.name||key;}
+function rowLabel(value,dim){const key=String(dimensionKey(value,dim));if(dim==='chat')return value.chatName||(/^(?:tg:)?(group|private):/.test(key)?formatSessionChat({chatKey:key}):'未知会话');if(dim==='model')return `${value.provider?providerLabel(value)+'：':''}${modelLabel(value)}`;if(dim==='provider')return providerLabel(value);return value.title||value.name||key;}
 function updateText(node,value){const next=String(value);if(node.textContent!==next)node.textContent=next;}
 
 function setupMetrics(){
@@ -59,7 +59,7 @@ function renderRows(host,values,dim,{loading=false,empty='暂无数据',drilldow
     }
     entry.value=value;entry.line.dataset.key=key;if(scope!==undefined)entry.line.dataset.provider=scope;
     const label=rowLabel(value,dim);updateText(entry.button,label);entry.button.disabled=!drilldown;entry.line.toggleAttribute('data-no-drill',!drilldown);entry.button.title=!drilldown?'旧账未记录可追溯的交叉明细':scope===''&&dim==='model'?'旧账未记录渠道；明细仅含这部分历史汇总':`${tokens(value.runs)} 次运行 · ${tokens(value.exactCalls)} 次模型调用`;
-    if(dim==='chat')entry.button.title=`${key.startsWith('private:')?'私聊 · QQ 号':key.startsWith('group:')?'群聊 · 群号':'会话编号'} ${key.replace(/^(group|private):/,'')} · ${entry.button.title}`;
+    if(dim==='chat')entry.button.title=`${key.startsWith('tg:private:')?'Telegram 私聊 · ID':key.startsWith('tg:group:')?'Telegram 群聊 · 群号':key.startsWith('private:')?'私聊 · QQ 号':key.startsWith('group:')?'群聊 · 群号':'会话编号'} ${key.replace(/^(?:tg:)?(group|private):/,'')} · ${entry.button.title}`;
     const valuesForCells=[tokens(value.exactCalls),tokens(value.promptTokens),tokens(value.completionTokens),...(dim==='day'?[tokens(value.cachedTokens)]:[]),rate(value),money(value.cost)];
     for(const [i,content] of valuesForCells.entries())updateText(entry.cells[i+1],content);
     if(view.body.children[index]!==entry.line)view.body.insertBefore(entry.line,view.body.children[index]||null);

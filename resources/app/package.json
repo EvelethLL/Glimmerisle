@@ -1,7 +1,7 @@
 {
   "name": "glimmerisle",
-  "version": "1.0.0",
-  "description": "Glimmerisle v1.0.0 —— 独立本地多模组 AI 伴侣与扩展宿主引擎",
+  "version": "1.1.0",
+  "description": "Glimmerisle v1.1.0 —— 独立本地多模组 AI 伴侣与扩展宿主引擎",
   "type": "module",
   "main": "electron/main.js",
   "license": "MIT",

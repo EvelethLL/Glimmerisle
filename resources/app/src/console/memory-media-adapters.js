@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { detectMime, downloadImageAsDataUrl, safeFetch } from '../kernel/safe-fetch.js';
 import { resolveGlobalBlocklist } from '../kernel/ingest.js';
+import { normalizeMbti, normalizeProfile } from '../kernel/memory.js';
 
 export const MEDIA_MAX_BYTES = 15 * 1024 * 1024;
 
@@ -29,14 +30,20 @@ function json(res, status, body) {
 
 function toMemoryMembers(memory, chatKey, userIds) {
   const selected = userIds?.length ? new Set(userIds.map(String)) : null;
-  return (memory?.query?.(chatKey) ?? []).filter((member) => !selected || !member.userId || selected.has(String(member.userId))).map((member) => ({
-    userId: String(member.userId ?? ''),
-    name: String(member.name ?? ''),
-    impressions: (member.impressions ?? []).map((item) => ({
-      content: String(item?.content ?? item),
-      createdAt: item?.createdAt,
-    })),
-  }));
+  return (memory?.query?.(chatKey) ?? []).filter((member) => !selected || !member.userId || selected.has(String(member.userId))).map((member) => {
+    const mbti = normalizeMbti(member.mbti);
+    const profile = normalizeProfile(member.profile);
+    return {
+      userId: String(member.userId ?? ''),
+      name: String(member.name ?? ''),
+      impressions: (member.impressions ?? []).map((item) => ({
+        content: String(item?.content ?? item),
+        createdAt: item?.createdAt,
+      })),
+      ...(mbti ? { mbti } : {}),
+      ...(profile ? { profile } : {}),
+    };
+  });
 }
 
 function maxKeepFor(cfg) {
@@ -62,7 +69,18 @@ function validateProposedMembers(proposed, beforeById, maxKeep, { create = false
       });
       const seen = new Set();
       priorMembers = originals;
-      original = { ...originals[0], impressions: originals.flatMap((item) => item.impressions).filter((item) => !seen.has(item.content) && seen.add(item.content)) };
+      const mergedMbti = originals.map((item) => normalizeMbti(item.mbti)).find((entry) => entry?.source === 'manual')
+        ?? originals.map((item) => normalizeMbti(item.mbti)).find(Boolean)
+        ?? null;
+      const mergedProfile = originals.map((item) => normalizeProfile(item.profile)).find((entry) => entry?.source === 'manual')
+        ?? originals.map((item) => normalizeProfile(item.profile)).find(Boolean)
+        ?? null;
+      original = {
+        ...originals[0],
+        impressions: originals.flatMap((item) => item.impressions).filter((item) => !seen.has(item.content) && seen.add(item.content)),
+        ...(mergedMbti ? { mbti: mergedMbti } : {}),
+        ...(mergedProfile ? { profile: mergedProfile } : {}),
+      };
     }
     const newMember = (!original || !original.impressions.length) && create && /^\d{1,15}$/.test(userId) && eligible.has(userId) && (!createCandidates || createCandidates.has(userId));
     if (!original && !newMember) throw new Error(`整理结果包含不存在的成员（${userId}），已放弃本轮`);
@@ -89,7 +107,29 @@ function validateProposedMembers(proposed, beforeById, maxKeep, { create = false
       seenContent.add(content);
       return { content, createdAt };
     });
-    changes.push({ userId, name: String(member.name ?? original?.name ?? userId), impressions, originals: priorMembers, sources: sources.filter((source) => !source.userId && userId) });
+    const originalMbti = normalizeMbti(original?.mbti);
+    let mbti;
+    if (originalMbti?.source === 'manual') {
+      mbti = originalMbti;
+    } else if (!Object.hasOwn(member, 'mbti')) {
+      mbti = originalMbti ?? undefined;
+    } else if (member.mbti === null) {
+      mbti = null;
+    } else {
+      mbti = normalizeMbti(member.mbti) ?? (originalMbti ?? null);
+    }
+    const originalProfile = normalizeProfile(original?.profile);
+    let profile;
+    if (originalProfile?.source === 'manual') {
+      profile = originalProfile;
+    } else if (!Object.hasOwn(member, 'profile')) {
+      profile = originalProfile ?? undefined;
+    } else if (member.profile === null) {
+      profile = null;
+    } else {
+      profile = normalizeProfile(member.profile) ?? (originalProfile ?? null);
+    }
+    changes.push({ userId, name: String(member.name ?? original?.name ?? userId), impressions, ...(mbti !== undefined ? { mbti } : {}), ...(profile !== undefined ? { profile } : {}), originals: priorMembers, sources: sources.filter((source) => !source.userId && userId) });
   }
   return changes;
 }

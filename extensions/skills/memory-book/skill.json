@@ -1,7 +1,7 @@
 {
   "id": "memory-book",
   "name": "记忆簿 · 长效记忆与思考模式",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "apiVersion": 1,
   "kind": "skill",
   "category": "knowledge",
@@ -11,7 +11,8 @@
   "author": "Glimmerisle",
   "permissions": [
     "net.outbound",
-    "data.memory.read"
+    "data.memory.read",
+    "data.sessions.read"
   ],
   "requires": [],
   "capabilities": [
@@ -33,6 +34,8 @@
     "diaryCatchUp": true,
     "diaryMaxChars": 160,
     "diaryPersonaHint": "",
+    "diaryChatDigestEnabled": true,
+    "diaryChatMaxPairs": 10,
     "questionExpireDays": 7,
     "starDecayEnabled": true,
     "starDecayRecentDays": 10,
@@ -132,6 +135,18 @@
       "type": "string",
       "label": "日记人设补充（写深夜日记时带上）",
       "description": "生成每日深夜日记时附带的精简人设与口吻要点；留空则使用通用口径。"
+    },
+    "diaryChatDigestEnabled": {
+      "type": "boolean",
+      "label": "写日记时参考当天真实对话片段",
+      "description": "默认开。每晚写日记时从当天她真实参与回复过的群聊与私聊（QQ/TG）里均匀抽几组互动片段作为参考，避免白天聊得很热闹、晚上日记却写「一片空白」。"
+    },
+    "diaryChatMaxPairs": {
+      "type": "integer",
+      "label": "日记最多参考几组当天对话",
+      "description": "默认 10 组（群聊优先，私聊最多占 2 组，其余配额全给群聊；总字数封顶约 900 字）。填 0 = 不参考聊天记录，范围 0~20。",
+      "minimum": 0,
+      "maximum": 20
     },
     "questionExpireDays": {
       "type": "number",

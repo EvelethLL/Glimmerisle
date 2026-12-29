@@ -5,10 +5,10 @@ import {LOCAL_PROTOCOL_RELEASES,localProtocolPageUrl,localProtocolLoginUrl} from
 import {currentAccountScope,normalizeAccountId} from '../panels/account-scope.js';
 import {accountNavigationUrl} from './account-navigation.js';
 import {downloadRule} from '../panels/rules/rule-export.js';
-import {writeClipboardText} from './clipboard.js';
+import {writeClipboardText,writeClipboardImage,downloadImageDataUrl} from './clipboard.js';
 
 const RPC={INVALID:-32600,NOT_FOUND:-32601,FORBIDDEN:-32003,INTERNAL:-32603};
-const RPC_METHODS=new Set(['settings.saveState','settings.save','rules.export','rules.focus','protocol.copyInitialPassword','api.request','ctx.call','ctx.getConfig','ctx.notify','ui.confirm','ui.notify','ui.navigate','ui.openExternal','ui.viewConnectedAccount','ui.destructiveProgress','console.manageToken','console.desktopSettings','console.update','theme.apply','appearance.open','appearance.select','panel.ready','panel.contentReady','panel.flushed']);
+const RPC_METHODS=new Set(['settings.saveState','settings.save','rules.export','rules.focus','protocol.copyInitialPassword','memory.copyCardImage','memory.saveCardImage','api.request','ctx.call','ctx.getConfig','ctx.notify','ui.confirm','ui.notify','ui.navigate','ui.openExternal','ui.viewConnectedAccount','ui.destructiveProgress','console.manageToken','console.desktopSettings','console.update','theme.apply','appearance.open','appearance.select','panel.ready','panel.contentReady','panel.flushed']);
 const PROTOCOL_LOGIN_POSTS=new Set(['connect','refresh','inject','close','visibility'].map(action=>'/api/local-protocols/login/'+action));
 const validProtocolSession=value=>typeof value==='string'&&value.length>0&&value.length<=256;
 const EXTERNAL_TARGETS_BY_PANEL=new Map([
@@ -21,12 +21,12 @@ function routePattern(path) {
 
 /** Opaque-origin iframes require targetOrigin="*"; source + panel id + one-time nonce authenticate every message. */
 export class RpcBridge {
-  constructor({frame,api,controlApi=api,manifest,timeout=15000,onUserCall=async()=>{throw new Error('当前运行环境未提供该能力');},onUserConfig=async()=>({}),onNotify=()=>{},exportRule=downloadRule,writeClipboard=writeClipboardText,onReady=null,onTheme=null,onNavigate=null,onOpenExternal=null,onViewConnectedAccount=null,onManageConsoleToken=null,onUpdateAction=null,onDestructiveProgress=null,viewState=null,onAccountStopped=id=>{if(id===currentAccountScope.id&&id!=='primary')window.location.assign(accountNavigationUrl('primary',manifest?.id));}}={}) {
+  constructor({frame,api,controlApi=api,manifest,timeout=15000,onUserCall=async()=>{throw new Error('当前运行环境未提供该能力');},onUserConfig=async()=>({}),onNotify=()=>{},exportRule=downloadRule,writeClipboard=writeClipboardText,writeCardImage=writeClipboardImage,saveCardImage=downloadImageDataUrl,onReady=null,onTheme=null,onNavigate=null,onOpenExternal=null,onViewConnectedAccount=null,onManageConsoleToken=null,onUpdateAction=null,onDestructiveProgress=null,viewState=null,onAccountStopped=id=>{if(id===currentAccountScope.id&&id!=='primary')window.location.assign(accountNavigationUrl('primary',manifest?.id));}}={}) {
     this.frame=frame; this.exportRule=exportRule; this.api=api; this.controlApi=controlApi;this.onAccountStopped=onAccountStopped;this.manifest=manifest??{}; this.timeout=timeout; this.onUserCall=onUserCall; this.onUserConfig=onUserConfig; this.onNotify=onNotify; this.onReady=onReady; this.onTheme=onTheme; this.onNavigate=onNavigate; this.onOpenExternal=onOpenExternal;
     this.onManageConsoleToken=onManageConsoleToken;this.onUpdateAction=onUpdateAction;this.onViewConnectedAccount=onViewConnectedAccount;
     this.onDestructiveProgress=onDestructiveProgress;this.destructiveProgressActive=false;this.leaving=false;
     this.protocolLoginSession=null;this.protocolLoginReleased=new Set();
-    this.writeClipboard=writeClipboard;
+    this.writeClipboard=writeClipboard;this.writeCardImage=writeCardImage;this.saveCardImage=saveCardImage;
     this.rulesFocusActive=false;this.frameReload=()=>this.clearRulesFocus();frame.addEventListener('load',this.frameReload);
     this.backgroundUploads=new Set();
     this.nonce=crypto.randomUUID().replaceAll('-',''); this.controllers=new Set(); this.closed=false; this.ready=false;this.flushed=false; this.flushPromise=null; this.flushResolve=null;this.flushReject=null;this.flushTimer=null;this.flushId=null;this.viewState=viewState;
@@ -61,6 +61,23 @@ export class RpcBridge {
         if(this.closed||this.leaving||this.protocolLoginSession!==params.sessionId)return;
         this.onNotify('初始密码已复制');this.reply(message.id,{ok:true});
       }catch(error){this.fail(message.id,RPC.INTERNAL,error.message,error.status);}return;
+    }
+    if(message.method==='memory.copyCardImage'||message.method==='memory.saveCardImage'){
+      if(this.manifest.kind!=='bundled'||this.manifest.id!=='memory')return this.fail(message.id,RPC.FORBIDDEN,'此面板不能导出性格名片');
+      const params=message.params,dataUrl=params?.dataUrl;
+      if(this.leaving||!params||typeof params!=='object'||Array.isArray(params)||typeof dataUrl!=='string'||dataUrl.length>12_000_000||!/^data:image\/png;base64,/.test(dataUrl))return this.fail(message.id,RPC.INVALID,'名片图片数据无效');
+      try{
+        const doc=this.frame.ownerDocument??globalThis.document;
+        if(message.method==='memory.copyCardImage'){
+          await this.writeCardImage(dataUrl,doc);
+          this.onNotify('性格名片图片已复制到剪贴板');
+        }else{
+          const filename=typeof params.filename==='string'?params.filename:'mbti-card.png';
+          this.saveCardImage(dataUrl,filename,doc);
+          this.onNotify('性格名片 PNG 已开始下载');
+        }
+        this.reply(message.id,{ok:true});
+      }catch(error){this.fail(message.id,RPC.INTERNAL,error.message);}return;
     }
     if(message.method==='rules.export'){
       if(this.manifest.kind!=='bundled'||this.manifest.id!=='rules'||!this.allowed('GET','/api/management'))return this.fail(message.id,RPC.FORBIDDEN,'此面板不能导出规则');

@@ -329,6 +329,14 @@
         {
           "method": "PUT",
           "path": "/api/member-notes/:uid"
+        },
+        {
+          "method": "GET",
+          "path": "/api/member-avatar"
+        },
+        {
+          "method": "GET",
+          "path": "/api/telegram/avatar"
         }
       ]
     },

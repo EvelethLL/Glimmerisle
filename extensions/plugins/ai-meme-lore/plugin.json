@@ -1,0 +1,65 @@
+{
+  "id": "ai-meme-lore",
+  "name": "AI娘热梗词典（按需递小抄）",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "kind": "plugin",
+  "entry": "index.js",
+  "category": "model",
+  "author": "Glimmerisle",
+  "enabledByDefault": false,
+  "description": "平时完全隐身、不改系统提示词也不破坏前缀缓存；只有在最近对话提到「极其猫」「极其极其」或各大 AI 娘热梗时，才把对应释义悄悄贴在本轮末尾，让她秒懂接梗而不跑去联网乱搜。内置自定义词条文件 custom-memes.txt，随改随生效、无需重启。",
+  "capabilities": [],
+  "requires": [],
+  "permissions": [],
+  "settings": {
+    "enabled": true,
+    "includeBuiltin": true,
+    "noSearchHint": true,
+    "scanRecentLines": 6,
+    "maxEntries": 4,
+    "targets": "",
+    "extraBlocklist": ""
+  },
+  "configSchema": {
+    "enabled": {
+      "type": "boolean",
+      "label": "启用 AI娘热梗词典",
+      "description": "总开关。启用插件后默认对 QQ 与 Telegram 所有私聊和群聊生效。"
+    },
+    "includeBuiltin": {
+      "type": "boolean",
+      "label": "启用内置 AI 娘热梗词库",
+      "description": "默认开。关闭后仅使用你在 custom-memes.txt 里自己维护的词条。"
+    },
+    "noSearchHint": {
+      "type": "boolean",
+      "label": "命中时提醒别去联网搜字面意思",
+      "description": "默认开。命中热梗时附带一句简短提示，让她优先按圈内语境直接接梗，避免跑去搜无关字面含义。"
+    },
+    "scanRecentLines": {
+      "type": "integer",
+      "label": "扫描最近几条聊天记录",
+      "description": "默认 6 条（始终包含本轮全部未读消息）。只会扫描消息正文，不扫记忆、表情包和发送者昵称。",
+      "minimum": 1,
+      "maximum": 20
+    },
+    "maxEntries": {
+      "type": "integer",
+      "label": "单轮最多注入几条热梗小抄",
+      "description": "默认 4 条。同时提到多个热梗时按优先级与词条长度取前几条，控制篇幅。",
+      "minimum": 1,
+      "maximum": 8
+    },
+    "targets": {
+      "type": "string",
+      "label": "只对这些会话生效（可选）",
+      "description": "留空 = QQ 与 Telegram 所有私聊/群聊。可填群号、QQ 号、TG ID 或完整 chatKey（如 group:123456、tg:group:-100123），逗号或换行分隔。"
+    },
+    "extraBlocklist": {
+      "type": "string",
+      "label": "额外屏蔽词或词条 ID",
+      "description": "不想触发的触发词或内置词条 ID（如 gemini-jiqimao、哈基米），逗号或换行分隔。"
+    }
+  }
+}

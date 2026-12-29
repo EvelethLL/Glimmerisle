@@ -339,6 +339,7 @@ export function resolveProviderAcpSpec(provider = null, acpCfg = null, env = pro
     : baseCfg.defaultThoughtLevel;
 
   const turnTimeoutMs = parseMs(acp.turnTimeoutMs, baseCfg.turnTimeoutMs, 10_000);
+  const maxConcurrentSessions = parseIntRange(acp.maxConcurrentSessions, baseCfg.maxConcurrentSessions, 1, 16);
   const maxWakeupsPerSession = parseIntRange(acp.maxWakeupsPerSession, baseCfg.maxWakeupsPerSession, 1, 100);
   const maxSessionContextTokens = parseIntRange(acp.maxSessionContextTokens, baseCfg.maxSessionContextTokens, 10_000, 1_000_000);
   const signature = JSON.stringify({
@@ -360,6 +361,7 @@ export function resolveProviderAcpSpec(provider = null, acpCfg = null, env = pro
     args,
     defaultThoughtLevel,
     turnTimeoutMs,
+    maxConcurrentSessions,
     maxWakeupsPerSession,
     maxSessionContextTokens,
     signature,

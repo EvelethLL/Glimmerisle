@@ -1,7 +1,7 @@
 {
   "id": "her-life",
   "name": "她的生活",
-  "version": "2.6.4",
+  "version": "2.6.5",
   "kind": "plugin",
   "apiVersion": 1,
   "entry": "index.js",
@@ -77,7 +77,9 @@
     "weatherRefreshMinutes": 150,
     "chatAmbientEnabled": true,
     "chatAmbientCooldownHours": 4,
-    "privateLifeInjectEnabled": true
+    "privateLifeInjectEnabled": true,
+    "countGroupInteraction": true,
+    "resetIdleOnWake": true
   },
   "configSchema": {
     "enabled": {
@@ -432,6 +434,16 @@
       "type": "boolean",
       "label": "私聊轻带此刻独处状态",
       "description": "在私聊消息末尾轻轻附带 2~3 行她此刻的心情与正在做的事（仅醒着且为真实生活计划时），让私聊与独处生活连贯。"
+    },
+    "countGroupInteraction": {
+      "type": "boolean",
+      "label": "群里 @ 或回复也算交流",
+      "description": "默认开。你在 QQ 群或 Telegram 群里 @ 她或引用回复她时，会重置冷场计时并解除「未回暂停」（并兜底检查群聊天记录防漏记）；你在群里发无关消息不会混进来。"
+    },
+    "resetIdleOnWake": {
+      "type": "boolean",
+      "label": "睡醒后重新计算冷场时长",
+      "description": "默认开。互道晚安睡醒后，从她醒来那一刻重新计算冷场时长，不把一起睡觉的 6~8 小时算成没理她，避免刚睡醒就连续主动发消息。"
     }
   }
 }

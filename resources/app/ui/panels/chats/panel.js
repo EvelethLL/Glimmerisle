@@ -198,10 +198,11 @@ function renderList() {
   if (shell && current === rendered) putText(shell.title, chatRows.get(current)?.chat.chatName || current);
 }
 
-async function load() {
+async function load({ refresh = false } = {}) {
   const version = ++listVersion;
   try {
-    const data = await request('GET', '/api/chats', undefined, { scope: 'allowlist' });
+    const query = refresh ? { scope: 'allowlist', refresh: '1' } : { scope: 'allowlist' };
+    const data = await request('GET', '/api/chats', undefined, query);
     if (version !== listVersion) return;
     items = data.chats || [];
     if (current && !items.some((chat) => (chat.key || chat.chatKey?.replaceAll(':', '_')) === current)) {
@@ -303,7 +304,7 @@ function ensureDetail() {
   const refresh = button('刷新', async () => {
     avatarManualSeq += 1;
     pendingTgAvatarRefresh = true;
-    await load();
+    await load({ refresh: true });
     void loadSelfIdentity();
     if (current) {
       await show(current, { refresh: true });

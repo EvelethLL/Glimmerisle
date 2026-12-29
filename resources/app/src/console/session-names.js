@@ -2,6 +2,7 @@
 // A name lookup can never make the session history itself unavailable.
 const groupKey = value => typeof value === 'string' && /^group:\d{1,15}$/.test(value);
 const privateKey = value => typeof value === 'string' && /^private:\d{1,15}$/.test(value);
+const tgKey = value => typeof value === 'string' && /^tg:(group|private):\d{1,19}$/.test(value);
 const safeName = value => typeof value === 'string' ? [...value.trim()].slice(0, 512).join('') : '';
 
 export function createSessionNameController({
@@ -180,10 +181,63 @@ export function createSessionNameController({
       return out;
     }catch{return new Map();}finally{lease?.dispose?.();}
   }
+  function readTelegramName(key,snapshot,generation,deadline) {
+    const previous=nameReads.get(key);
+    if(previous?.epoch===generation)return previous.promise;
+    const state={epoch:generation,promise:null};nameReads.set(key,state);
+    state.promise=(async()=>{
+      const lease=leaseFor(snapshot);
+      try {
+        const isGroup=key.startsWith('tg:group:');
+        const actions=snapshot.provider.actions;
+        const value=await bounded(async signal=>{
+          if(isGroup&&typeof actions?.getGroupName==='function'){
+            const name=await actions.getGroupName(key,{signal});
+            if(name)return name;
+          }
+          if(typeof actions?.getChatInfo==='function')return actions.getChatInfo(key,{signal});
+          return undefined;
+        },snapshot,generation,lease,deadline);
+        if(!current(snapshot,generation)||!validLease(lease))return undefined;
+        const raw=safeName(typeof value==='string'?value:(value?.title||value?.name||''));
+        const label=raw?`[TG] ${raw}`:'';
+        remember(key,label,generation);return label;
+      }finally{lease?.dispose?.();if(nameReads.get(key)===state)nameReads.delete(key);}
+    })();
+    return state.promise;
+  }
+  async function getTelegramNames(chatKeys,{signal}={}) {
+    const keys=[...new Set(chatKeys)].filter(tgKey),out=new Map();
+    if(!keys.length||closed||signal?.aborted)return out;
+    const snapshot=sync(),generation=epoch,lease=leaseFor(snapshot);
+    if(!snapshot.provider||!validLease(lease)){lease?.dispose?.();return out;}
+    try{
+      const missing=[];
+      for(const key of keys){
+        const item=cache.get(key);
+        if(item&&item.expiresAt>now()){out.set(key,item.name);cache.delete(key);cache.set(key,item);}
+        else{cache.delete(key);missing.push(key);}
+      }
+      if(!missing.length)return out;
+      const actions=snapshot.provider.actions;
+      if(typeof actions?.getGroupName!=='function'&&typeof actions?.getChatInfo!=='function')return out;
+      const deadline=now()+timeoutMs;let index=0;
+      await Promise.all(Array.from({length:Math.min(concurrency,missing.length)},async()=>{
+        while(index<missing.length&&now()<deadline&&current(snapshot,generation)&&validLease(lease)&&!signal?.aborted){
+          const key=missing[index++];
+          const value=await awaitConsumer(readTelegramName(key,snapshot,generation,deadline),signal);
+          if(!current(snapshot,generation)||!validLease(lease)||signal?.aborted)return;
+          const label=safeName(value);remember(key,label,generation);out.set(key,label);
+        }
+      }));
+      return current(snapshot,generation)&&validLease(lease)&&!signal?.aborted?out:new Map();
+    }catch{return new Map();}
+    finally{lease?.dispose?.();}
+  }
   async function getNames(chatKeys,options={}) {
     const snapshot=sync(),generation=epoch;
-    const [groups,friends]=await Promise.all([getGroupNames(chatKeys,options),getPrivateNames(chatKeys,options)]);
-    return current(snapshot,generation)&&!options.signal?.aborted?new Map([...groups,...friends]):new Map();
+    const [groups,friends,telegram]=await Promise.all([getGroupNames(chatKeys,options),getPrivateNames(chatKeys,options),getTelegramNames(chatKeys,options)]);
+    return current(snapshot,generation)&&!options.signal?.aborted?new Map([...groups,...friends,...telegram]):new Map();
   }
   const offSelection=capability?.onChange?.(sync);
   const offStatus=bus?.on?.('transport.status',sync,{internal:true});

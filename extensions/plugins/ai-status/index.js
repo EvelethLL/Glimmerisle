@@ -122,20 +122,58 @@ const isAsciiText = (s) => /^[\x20-\x7e]+$/.test(String(s ?? ''));
  *  - 命中 'keep' 或没命中 → 原样返回
  * @returns {{name:string, renamed:boolean}}
  */
+const CLEAN_MODEL_WORDS = {
+  gpt: 'GPT',
+  glm: 'GLM',
+  deepseek: 'DeepSeek',
+  minimax: 'MiniMax',
+  mimo: 'MiMo',
+  qwen: 'Qwen',
+  kimi: 'Kimi',
+  grok: 'Grok',
+  claude: 'Claude',
+  gemini: 'Gemini',
+  openai: 'OpenAI',
+  longcat: 'LongCat',
+  swe: 'SWE',
+};
+
+/**
+ * 简洁模型展示名（与 group-daily-digest 保持同一规范）：
+ * 去渠道前缀、去思考档位/日期/括号后缀、去连字符。
+ * 例：'gemini-helium-medium' → 'Gemini Helium'
+ *     'gpt-6.3-astra' → 'GPT 6.3 Astra'
+ */
+export function formatCleanModelName(rawModel) {
+  let s = String(rawModel ?? '').trim();
+  if (!s) return '';
+  if (s.includes('/')) {
+    s = s.split('/').pop().trim();
+  }
+  s = s.replace(/^(?:[\u4e00-\u9fa5A-Za-z0-9\s]+?)\s*-\s*(?=(?:gpt|gemini|claude|deepseek|glm|qwen|kimi|grok|minimax|doubao|mimo|o\d)\b)/i, '');
+  s = s.replace(/\s*[（(][^）)]*[）)]\s*$/g, '').trim();
+
+  const rawTokens = s.split(/[-_\s]+/).filter(Boolean);
+  const stripSuffix = /^(?:low|medium|high|xhigh|minimal|thinking|thought|reasoning|preview|latest|exp|beta|alpha|non|highspeed|\d{4,8})$/i;
+  while (rawTokens.length > 1 && stripSuffix.test(rawTokens[rawTokens.length - 1])) {
+    rawTokens.pop();
+  }
+
+  return rawTokens.map((tok) => {
+    const lower = tok.toLowerCase();
+    if (Object.hasOwn(CLEAN_MODEL_WORDS, lower)) return CLEAN_MODEL_WORDS[lower];
+    if (/^v\d+(?:\.\d+)*$/i.test(tok)) return `V${tok.slice(1)}`;
+    if (/^o\d+$/i.test(tok)) return lower;
+    if (/^\d+(?:\.\d+)*$/.test(tok)) return tok;
+    if (/^[a-z]/.test(tok)) return tok[0].toUpperCase() + tok.slice(1).toLowerCase();
+    return tok;
+  }).join(' ');
+}
+
 export function prettyModel(model) {
   const raw = String(model || '');
-  for (const [re, cn, opt] of MODEL_ALIAS) {
-    const m = raw.match(re);
-    if (!m || !m[0]) continue;
-    if (opt === 'keep') return { name: raw, renamed: false };
-    const rest = raw.slice(m[0].length);
-    if (!rest) return { name: cn, renamed: true };
-    const lead = /^[-_.]/.test(rest);
-    const name = (isAsciiText(cn) && !cn.includes(' ') && lead)
-      ? cn + rest
-      : `${cn} ${rest.replace(/^[-_.\s]+/, '')}`;
-    return { name, renamed: true };
-  }
+  const clean = formatCleanModelName(raw);
+  if (clean) return { name: clean, renamed: clean !== raw };
   return { name: raw, renamed: false };
 }
 
@@ -336,6 +374,7 @@ export function extractApiPrices(configObj) {
     out: numOr(api.priceOutputPerM),
     cachedRaw: numOr(api.priceCachedPerM),
     model: typeof api.model === 'string' ? api.model : '',
+    backgroundModel: typeof api.backgroundModel === 'string' ? api.backgroundModel : '',
     modelPrices: mp
   };
 }
@@ -397,17 +436,24 @@ export function todayCostInfo(usage, modelId, apiCfg, ledgerCost) {
   return { cost: estimateCost(usage, modelId), source: '内置价目表' };
 }
 
-/** 宿主 data 目录定位（与群聊人格同法）：env 优先，其次按运行副本相对位置探测。 */
-export function resolveDataDir() {
+/** 宿主 data 目录定位（优先从 ctx.storage.dir 反推）：env 其次，再按运行副本相对位置探测。 */
+export function resolveDataDir(storageDir = '') {
+  const cands = [];
+  if (storageDir) {
+    const abs = path.resolve(storageDir);
+    cands.push(path.resolve(abs, '..', '..'), path.resolve(abs, '..', '..', '..'));
+  }
   const fromEnv = String(process.env?.GLIMMERISLE_DATA_DIR ?? '').trim();
-  if (fromEnv) return fromEnv;
+  if (fromEnv) cands.push(path.resolve(fromEnv));
   const suffix = /^\d+$/.test(String(process.env?.GLIMMERISLE_PROFILE ?? '')) ? `-${process.env.GLIMMERISLE_PROFILE}` : '';
   const here = import.meta.dirname;
-  const cands = [
+  cands.push(
     path.resolve(here, '..', '..', 'data' + suffix),
     path.resolve(here, '..', '..', '..', 'data' + suffix),
-    path.resolve(here, '..', '..', '..', '..', 'data' + suffix)
-  ];
+    path.resolve(here, '..', '..', '..', 'data-v05'),
+    path.resolve(here, '..', '..', '..', '..', 'data' + suffix),
+    path.resolve(here, '..', '..', '..', '..', 'data-v05')
+  );
   for (const c of cands) {
     try { if (fs.existsSync(path.join(c, 'config.json'))) return c; } catch { /* 下一个 */ }
   }
@@ -583,8 +629,13 @@ export function buildStatusCard(data, now = Date.now()) {
     ? withModel.reduce((a, b) => ((Number(b.startedAt) || 0) >= (Number(a.startedAt) || 0) ? b : a))
     : null;
   const displayModel = data.displayModel || data.configModel || last?.model || '';
-  if (displayModel) {
-    lines.push('模型：' + prettyModel(displayModel).name);
+  const extRaw = data.backgroundModel || data.apiCfg?.backgroundModel || '';
+  const mainClean = formatCleanModelName(displayModel);
+  const extClean = formatCleanModelName(extRaw || displayModel);
+  if (mainClean && extClean) {
+    lines.push(`主模型：${mainClean} · 拓展模型：${extClean}`);
+  } else if (mainClean) {
+    lines.push(`主模型：${mainClean}`);
   } else {
     lines.push('模型：暂无会话记录');
   }
@@ -678,7 +729,7 @@ export default {
         const { usage, summaries } = await readHostData(sessions);
         const sys = systemInfo();
         // 宿主成本核算（v2.5.0）：读手写价；没手写再读当天账本（软依赖，失败降级内置估算）。
-        const dataDir = resolveDataDir();
+        const dataDir = resolveDataDir(ctx?.storage?.dir || '');
         const apiCfg = await readApiConfig(dataDir);
         const priceModelId = apiCfg?.model || ((summaries || []).find((s) => s && s.model) ?? {}).model || displayModel;
         const ledgerCost = resolveManualPrice(priceModelId, apiCfg)
@@ -689,6 +740,7 @@ export default {
           summaries,
           displayModel,
           configModel: apiCfg?.model || '',
+          backgroundModel: apiCfg?.backgroundModel || '',
           apiCfg,
           ledgerCost,
           hostUptimeMs: sys.hostUptimeMs,

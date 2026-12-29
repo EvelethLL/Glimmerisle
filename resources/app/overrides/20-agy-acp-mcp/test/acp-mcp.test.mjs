@@ -1674,3 +1674,112 @@ test('createAcpAgentRunner sends incremental userPrompt on reused sessions and r
     await bridge.close();
   }
 });
+
+test('resolveProviderAcpSpec forwards maxConcurrentSessions and session-pool honors provider override', async () => {
+  const spec = resolveProviderAcpSpec({
+    id: 'p_acp',
+    protocol: 'acp',
+    baseUrl: 'acp://antigravity',
+    acp: { command: 'mock-acp', args: ['acp'], maxConcurrentSessions: 3, maxWakeupsPerSession: 20, maxSessionContextTokens: 180_000 },
+  });
+  assert.equal(spec.maxConcurrentSessions, 3);
+  assert.equal(spec.maxWakeupsPerSession, 20);
+  assert.equal(spec.maxSessionContextTokens, 180_000);
+  spec.binaryFound = true;
+  spec.binaryPath = 'mock-acp';
+
+  let sessionSeq = 0;
+  const pool = createSessionPool({
+    config: {
+      maxConcurrentSessions: 2,
+      sessionIdleTimeoutMs: 60_000,
+      turnTimeoutMs: 10_000,
+      maxWakeupsPerSession: 8,
+      maxSessionContextTokens: 100_000,
+      extraArgs: [],
+    },
+    workspaceDir: os.tmpdir(),
+    spawnFactory() {
+      return createFakeChild((msg, child) => {
+        if (msg.method === 'initialize') {
+          child.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: 1 } })}\n`);
+        } else if (msg.method === 'session/new') {
+          sessionSeq += 1;
+          child.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { sessionId: `sess-c-${sessionSeq}` } })}\n`);
+        } else if (msg.method === 'session/close') {
+          child.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: {} })}\n`);
+        }
+      });
+    },
+  });
+
+  try {
+    const a1 = await pool.acquireWorker({ systemKey: 's1', chatScope: 'group:1', providerSpec: spec });
+    await a1.worker.newSession({ systemKey: 's1', chatScope: 'group:1' });
+    const a2 = await pool.acquireWorker({ systemKey: 's1', chatScope: 'group:2', providerSpec: spec });
+    await a2.worker.newSession({ systemKey: 's1', chatScope: 'group:2' });
+    const a3 = await pool.acquireWorker({ systemKey: 's1', chatScope: 'group:3', providerSpec: spec });
+    await a3.worker.newSession({ systemKey: 's1', chatScope: 'group:3' });
+
+    const st = pool.status();
+    assert.equal(st.maxConcurrentSessions, 3);
+    assert.equal(st.workerCount, 3);
+    assert.equal(st.queuedWaiters, 0);
+
+    pool.releaseWorker(a1.worker);
+    pool.releaseWorker(a2.worker);
+    pool.releaseWorker(a3.worker);
+  } finally {
+    await pool.close();
+  }
+});
+
+test('delta-prompt omits unchanged cross-platform recency suffix block and re-emits when updated', () => {
+  const mkPrompt = ({ records, unread, recency, time }) => [
+    '【可用表情包】\n- ai_1 备注:卖萌',
+    '【记忆】\n- 基础记忆',
+    `【聊天记录】\n记录索引只用于定位；工具使用的消息 ID 是 # 后的数字。\n${records.join('\n')}`,
+    '【已读信息】\n聊天记录中未列为本轮未读的内容都是已读历史，不要求再次回应。',
+    `【未读信息】\n本轮只需考虑以下记录（正文已在上方，不重复列出）：\n${unread.join('\n')}`,
+    `【跨软件近期私聊参考（刚刚在 QQ 上聊过的最近 1 条，仅作上下文衔接；本轮回复仍发往当前软件）】\n${recency}`,
+    `【当前时间】${time}`,
+  ].join('\n\n');
+
+  const t1 = mkPrompt({
+    records: ['记录:10 [12-29 10:00] 主人(TG:999)：早安'],
+    unread: ['记录:10'],
+    recency: '[09:55] 主人：刚在 QQ 发了消息',
+    time: '2026-12-29 10:00:05',
+  });
+  const snap1 = captureTranscriptSnapshot(t1);
+  assert.ok(snap1);
+
+  const t2 = mkPrompt({
+    records: [
+      '记录:10 [12-29 10:00] 主人(TG:999)：早安',
+      '记录:11 [12-29 10:01] 主人(TG:999)：吃早饭了吗',
+    ],
+    unread: ['记录:11'],
+    recency: '[09:55] 主人：刚在 QQ 发了消息',
+    time: '2026-12-29 10:01:05',
+  });
+  const d2 = buildIncrementalUserPrompt(t2, snap1);
+  assert.equal(d2.applied, true);
+  assert.ok(!d2.promptText.includes('【跨软件近期私聊参考'));
+  assert.ok(d2.promptText.includes('记录:11'));
+
+  const t3 = mkPrompt({
+    records: [
+      '记录:10 [12-29 10:00] 主人(TG:999)：早安',
+      '记录:11 [12-29 10:01] 主人(TG:999)：吃早饭了吗',
+      '记录:12 [12-29 10:02] 主人(TG:999)：顺便看下 QQ',
+    ],
+    unread: ['记录:12'],
+    recency: '[10:02] 主人：QQ 这边补了一句',
+    time: '2026-12-29 10:02:05',
+  });
+  const d3 = buildIncrementalUserPrompt(t3, d2.nextSnapshot);
+  assert.equal(d3.applied, true);
+  assert.ok(d3.promptText.includes('【跨软件近期私聊参考'));
+  assert.ok(d3.promptText.includes('QQ 这边补了一句'));
+});

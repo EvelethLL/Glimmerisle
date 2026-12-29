@@ -940,6 +940,7 @@ function render() {
     field(tgAccess, 'telegram.allowAllGroups', '允许全部 TG 群聊', 'checkbox', { hint: '开启后机器人所在的全部 TG 群都会响应。' });
     field(tgAccess, 'telegram.denyPrivate', '屏蔽的 TG 私聊 ID', 'list', { tgNumeric: true, noCorrect: true, inputMode: 'numeric' });
     field(tgAccess, 'telegram.denyGroups', '屏蔽的 TG 群 ID', 'list', { tgNumeric: true, allowNegative: true, noCorrect: true });
+    field(tgAccess, 'telegram.blockedUsers', '屏蔽的 TG 成员 ID', 'list', { tgNumeric: true, noCorrect: true, inputMode: 'numeric', hint: '逗号或空格分隔的 Telegram 用户数字 ID；命中后在 TG 收消息层直接丢弃（含群聊与私聊），不唤醒、不存档、不消耗 token。' });
 
     const tgBridge = group(tg.fields, '跨平台联动与共享记忆');
     field(tgBridge, 'telegram.typingIndicator', '思考时显示「正在输入…」', 'checkbox', { hint: '调用模型期间向 Telegram 发送 typing 状态。' });

@@ -1,3 +1,4 @@
+import { buildUserPrompt } from '../../src/kernel/prompt.js';
 import { getBridgeState } from './registry.mjs';
 import { createTelegramClient, redactToken } from './telegram-client.mjs';
 import { resolveCanonicalMemoryTarget, buildCrossPlatformRecencySection, normalizeOwnerLinks, findLinkByTg } from './identity-bridge.mjs';
@@ -255,7 +256,7 @@ export function wrapSystemPrompt(previousFn) {
 }
 
 export function wrapUserPrompt(previousFn) {
-  return (params = {}) => {
+  const wrapped = (params = {}) => {
     const baseText = previousFn(params);
     const state = getBridgeState(params?.lifecycle);
     if (!state || !params?.chatKey || !state.store || !state.config) return baseText;
@@ -276,6 +277,10 @@ export function wrapUserPrompt(previousFn) {
     }
     return `${baseText}\n\n${snippet}`;
   };
+  if (previousFn === buildUserPrompt || previousFn?.preservesCacheStableTranscript === true) {
+    wrapped.preservesCacheStableTranscript = true;
+  }
+  return wrapped;
 }
 
 export function wrapAgentRunner(previousFn) {

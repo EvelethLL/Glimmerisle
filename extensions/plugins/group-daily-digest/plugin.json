@@ -1,0 +1,164 @@
+{
+  "id": "group-daily-digest",
+  "name": "群聊每日日报",
+  "version": "1.0.0",
+  "kind": "plugin",
+  "apiVersion": 1,
+  "entry": "index.js",
+  "category": "utility",
+  "description": "每日凌晨静默分析昨日 QQ/TG 群聊，生成跟随 Glimmerisle 实时主题配色、借鉴报刊书信排版语言的竖版高清日报长图（含 24 小时活跃柱状图、话题概括、5+ 位活跃人物 MBTI 印象与核验原话金句）；默认按需秒发，也可按群开启定时早报。",
+  "author": "Glimmerisle",
+  "enabledByDefault": false,
+  "permissions": [
+    "qq.send",
+    "net.outbound",
+    "data.sessions.read",
+    "fs.outsideNamespace"
+  ],
+  "capabilities": [],
+  "settings": {
+    "enabled": true,
+    "pregenHour": 0,
+    "pregenMinute": 15,
+    "catchUpEnabled": true,
+    "autoSendGroups": "",
+    "autoSendHour": 8,
+    "autoSendMinute": 30,
+    "minMessages": 25,
+    "maxTopics": 5,
+    "minActiveMembers": 5,
+    "maxQuotes": 5,
+    "excludeUserIds": "",
+    "onlyGroups": "",
+    "includeTelegram": true,
+    "forceRefreshCooldownMinutes": 10,
+    "keepDays": 30,
+    "browserPath": "",
+    "personaHint": "",
+    "modelProvider": "",
+    "modelName": ""
+  },
+  "configSchema": {
+    "enabled": {
+      "type": "boolean",
+      "label": "启用群聊每日日报",
+      "description": "总开关。开启后每天凌晨后台静默预生成昨日各群日报；群里问起时秒发缓存长图。"
+    },
+    "pregenHour": {
+      "type": "integer",
+      "label": "每日预生成时间（时，0~23）",
+      "description": "默认 0 点。只静默分析并画好图缓存，不会主动往群里发消息。",
+      "minimum": 0,
+      "maximum": 23
+    },
+    "pregenMinute": {
+      "type": "integer",
+      "label": "每日预生成时间（分，0~59）",
+      "description": "默认 15 分（即 00:15）。",
+      "minimum": 0,
+      "maximum": 59
+    },
+    "catchUpEnabled": {
+      "type": "boolean",
+      "label": "开机 / 唤醒后自动补生成昨日日报",
+      "description": "默认开启。如果电脑错过了凌晨预生成时间，开机 45 秒后或每 30 分钟巡检会自动补跑昨日缺失的群日报。"
+    },
+    "autoSendGroups": {
+      "type": "string",
+      "label": "自动定时发送早报的群（可选，留空=全部按需问答）",
+      "description": "填群号或完整 chatKey（如 123456789, tg:group:1001234567890），逗号或换行分隔。只有这里列出的群才会在早报时间自动发送；消息少于门槛的安静日会自动跳过。"
+    },
+    "autoSendHour": {
+      "type": "integer",
+      "label": "自动早报时间（时，0~23）",
+      "description": "仅对上方 autoSendGroups 列表里的群生效，默认 8 点。",
+      "minimum": 0,
+      "maximum": 23
+    },
+    "autoSendMinute": {
+      "type": "integer",
+      "label": "自动早报时间（分，0~59）",
+      "description": "仅对上方 autoSendGroups 列表里的群生效，默认 30 分（08:30）。",
+      "minimum": 0,
+      "maximum": 59
+    },
+    "minMessages": {
+      "type": "integer",
+      "label": "最少消息数门槛",
+      "description": "昨日有效群友消息少于这个数时跳过不出图，有人问起就回复「昨天群里静悄悄的~」。默认 25 条（建议 20~30）。",
+      "minimum": 5,
+      "maximum": 500
+    },
+    "maxTopics": {
+      "type": "integer",
+      "label": "最多总结话题数",
+      "description": "默认 5 个（3~5 个）。",
+      "minimum": 2,
+      "maximum": 8
+    },
+    "minActiveMembers": {
+      "type": "integer",
+      "label": "活跃人物展示人数（至少）",
+      "description": "默认 5 人起步（如果当天实际发言群友不足 5 人则按实际人数展示，最多 8 人），长图会自动拉长绝不裁切。",
+      "minimum": 3,
+      "maximum": 8
+    },
+    "maxQuotes": {
+      "type": "integer",
+      "label": "代表金句数量上限",
+      "description": "默认 5 条（每条均按原始编号核对发言人与原文，防编造）。",
+      "minimum": 2,
+      "maximum": 8
+    },
+    "excludeUserIds": {
+      "type": "string",
+      "label": "排除的账号 ID（如其他机器人）",
+      "description": "逗号或换行分隔。机器人自己会自动排除，不需要重复填。",
+      "default": ""
+    },
+    "onlyGroups": {
+      "type": "string",
+      "label": "仅统计指定群（留空=全部 Glimmerisle 已接入的群）",
+      "description": "可填 QQ 群号或完整 chatKey（如 123456789, tg:group:1001234567890），逗号或换行分隔。"
+    },
+    "includeTelegram": {
+      "type": "boolean",
+      "label": "同时支持 Telegram 群",
+      "description": "默认开启。QQ 群与 Telegram 群各自独立统计、独立缓存、独立出图。"
+    },
+    "forceRefreshCooldownMinutes": {
+      "type": "integer",
+      "label": "手动强制重生成冷却（分钟）",
+      "description": "防止有人反复要求重算消耗后台模型额度，默认 10 分钟。",
+      "minimum": 0,
+      "maximum": 1440
+    },
+    "keepDays": {
+      "type": "integer",
+      "label": "本地日报缓存保留天数",
+      "description": "自动清理过期 JSON/PNG，默认 30 天。",
+      "minimum": 3,
+      "maximum": 365
+    },
+    "browserPath": {
+      "type": "string",
+      "label": "自定义无头浏览器路径（可选）",
+      "description": "留空自动探测本机 Microsoft Edge / Google Chrome。"
+    },
+    "personaHint": {
+      "type": "string",
+      "label": "日报语气温柔补充（可选）",
+      "description": "留空使用默认亲切幽默、像写给群友的一封小报的口吻。"
+    },
+    "modelProvider": {
+      "type": "string",
+      "label": "独立模型渠道（可选，填渠道名如「企业」或渠道 ID；留空=跟随后台扩展）",
+      "description": "默认留空，自动跟随 Glimmerisle「设置 → 模型 → 后台扩展」里选好的渠道。若想单独给群聊日报指定渠道，填渠道显示名或渠道 ID 即可。"
+    },
+    "modelName": {
+      "type": "string",
+      "label": "独立模型名称（可选，如 gpt-6.3-astra；留空=跟随后台扩展）",
+      "description": "默认留空，自动跟随「后台扩展」模型。单独指定时填真实模型 ID（实际使用的模型名也会写入日志）。"
+    }
+  }
+}

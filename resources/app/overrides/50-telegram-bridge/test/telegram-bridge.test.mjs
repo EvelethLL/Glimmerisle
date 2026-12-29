@@ -60,6 +60,7 @@ globalThis.setTimeout = origSetTimeout;
 import { createTelegramClient, translateTelegramUpdate, buildTelegramTextAndEntities, redactToken, formatFetchError, isTransientPollError } from '../telegram-client.mjs';
 import { inspectWebpHeader, isCompliantStaticStickerWebp, prepareTelegramStickerWebp } from '../sticker-converter.mjs';
 import { resolveCanonicalMemoryTarget, buildCrossPlatformRecencySection } from '../identity-bridge.mjs';
+import { parseTranscriptUserPrompt } from '../../20-agy-acp-mcp/delta-prompt.mjs';
 import {
   wrapChatStore,
   wrapMemoryStore,
@@ -746,13 +747,15 @@ describe('50-telegram-bridge', () => {
     }
   });
 
-  it('fetches/caches TG avatars on backend, exposes /api/telegram/avatar strictly for chats, and applies Scheme A QQ fallback', async () => {
-    // 1. manifest.json authorizes /api/telegram/avatar ONLY in chats panel
+  it('fetches/caches TG avatars on backend, exposes /api/telegram/avatar strictly for chats and memory, and applies Scheme A QQ fallback', async () => {
+    // 1. manifest.json authorizes /api/telegram/avatar ONLY in chats and memory panels
     const manifest = JSON.parse(fs.readFileSync(path.resolve('ui/panels/manifest.json'), 'utf8'));
     const chatsPanel = manifest.panels.find((p) => p.id === 'chats');
+    const memoryPanel = manifest.panels.find((p) => p.id === 'memory');
     assert.ok(chatsPanel?.api?.some((r) => r.method === 'GET' && r.path === '/api/telegram/avatar'));
+    assert.ok(memoryPanel?.api?.some((r) => r.method === 'GET' && r.path === '/api/telegram/avatar'));
     for (const p of manifest.panels) {
-      if (p.id === 'chats') continue;
+      if (p.id === 'chats' || p.id === 'memory') continue;
       assert.equal(Boolean(p.api?.some((r) => r.path === '/api/telegram/avatar')), false);
     }
 
@@ -1389,6 +1392,183 @@ describe('50-telegram-bridge', () => {
       assert.ok(logs.warn[0].includes('Conflict'));
     } finally {
       await client.stop();
+    }
+  });
+
+  it('drops messages from telegram.blockedUsers at translate and dynamic poll layers', async () => {
+    assert.deepEqual(buildDefaultConfig().telegram.blockedUsers, []);
+
+    const groupChatIds = new Map();
+    const chatNames = new Map();
+    const userProfiles = new Map();
+    const blockedGroupUpd = {
+      update_id: 1,
+      message: {
+        message_id: 11,
+        date: 1700000100,
+        chat: { id: -1001234567890, type: 'supergroup', title: '测试群' },
+        from: { id: 5000000001, first_name: 'Spam Bot', username: 'spam_bot_mock', is_bot: false },
+        text: '）',
+      },
+    };
+    const blockedPrivateUpd = {
+      update_id: 2,
+      message: {
+        message_id: 12,
+        date: 1700000101,
+        chat: { id: 5000000001, type: 'private' },
+        from: { id: 5000000001, first_name: 'Spam Bot', is_bot: false },
+        text: 'hi',
+      },
+    };
+    const allowedGroupUpd = {
+      update_id: 3,
+      message: {
+        message_id: 13,
+        date: 1700000102,
+        chat: { id: -1001234567890, type: 'supergroup', title: '测试群' },
+        from: { id: 6000000002, first_name: 'Alice', is_bot: false },
+        text: '正常消息',
+      },
+    };
+
+    // Blocked via array
+    assert.equal(
+      translateTelegramUpdate(blockedGroupUpd, { botId: '42', groupChatIds, chatNames, userProfiles, blockedUserIds: ['5000000001'] }),
+      null,
+    );
+    assert.equal(userProfiles.has('5000000001'), false);
+    assert.equal(chatNames.has('tg:group:1001234567890'), false);
+
+    // Blocked via Set (private chat)
+    assert.equal(
+      translateTelegramUpdate(blockedPrivateUpd, { botId: '42', groupChatIds, chatNames, userProfiles, blockedUserIds: new Set(['5000000001']) }),
+      null,
+    );
+
+    // Other user in same group still passes
+    const ok = translateTelegramUpdate(allowedGroupUpd, { botId: '42', groupChatIds, chatNames, userProfiles, blockedUserIds: ['5000000001'] });
+    assert.ok(ok);
+    assert.equal(ok.event.user_id, '6000000002');
+
+    // Dynamic poll filtering without reconnecting
+    const cfgState = { telegram: { enabled: true, token: '123456789:TEST_BLOCK_POLL', apiBaseUrl: 'https://tg.mock', blockedUsers: ['5000000001'] } };
+    const received = [];
+    let getMeCount = 0;
+    let pollStep = 0;
+    let doneResolve;
+    const done = new Promise((r) => { doneResolve = r; });
+
+    const client = createTelegramClient({
+      cfg: () => cfgState,
+      onEvent: async (evt) => { received.push(evt); },
+      log: { info() {}, warn() {}, debug() {} },
+      reconnectBaseMs: 5,
+      reconnectMaxMs: 20,
+      fetchImpl: async (url) => {
+        if (url.endsWith('/getMe')) {
+          getMeCount += 1;
+          return new Response(JSON.stringify({ ok: true, result: { id: 42, username: 'MockBot', first_name: 'Mock' } }));
+        }
+        if (url.endsWith('/getUpdates')) {
+          pollStep += 1;
+          if (pollStep === 1) {
+            return new Response(JSON.stringify({ ok: true, result: [blockedGroupUpd, allowedGroupUpd] }));
+          }
+          if (pollStep === 2) {
+            cfgState.telegram.blockedUsers = [];
+            return new Response(JSON.stringify({
+              ok: true,
+              result: [{ ...blockedGroupUpd, update_id: 4, message: { ...blockedGroupUpd.message, message_id: 14 } }],
+            }));
+          }
+          if (pollStep === 3) {
+            setTimeout(() => doneResolve(), 5);
+            return new Response(JSON.stringify({ ok: true, result: [] }));
+          }
+          await new Promise((r) => setTimeout(r, 30));
+          return new Response(JSON.stringify({ ok: true, result: [] }));
+        }
+        return new Response(JSON.stringify({ ok: false }), { status: 404 });
+      },
+    });
+
+    try {
+      await client.start();
+      await done;
+      assert.equal(getMeCount, 1);
+      assert.equal(received.length, 2);
+      assert.equal(received[0].event.user_id, '6000000002');
+      assert.equal(received[1].event.user_id, '5000000001');
+    } finally {
+      await client.stop();
+    }
+  });
+
+  it('preserves cacheStableTranscript flag on wrapUserPrompt and outputs delta-prompt-compatible layout', () => {
+    const wrappedStable = wrapUserPrompt(buildUserPrompt);
+    assert.equal(wrappedStable.preservesCacheStableTranscript, true);
+
+    const wrappedNested = wrapUserPrompt(wrappedStable);
+    assert.equal(wrappedNested.preservesCacheStableTranscript, true);
+
+    const wrappedLegacy = wrapUserPrompt(() => 'legacy');
+    assert.notEqual(wrappedLegacy.preservesCacheStableTranscript, true);
+
+    const dir = makeTmpDir();
+    const lifecycle = createCompositionLifecycle();
+    try {
+      const defaults = buildDefaultConfig();
+      const config = createConfig({ dataDir: dir, defaults });
+      config.load();
+      config.update({
+        telegram: {
+          enabled: true,
+          token: '999:TG_TEST_DELTA',
+          ownerLinks: [{ qqId: '10001', tgId: '999888' }],
+          crossPlatformContext: { enabled: true, shareOwnerMemory: true, maxMessages: 6, maxAgeMinutes: 180 },
+        },
+      });
+      const store = wrapChatStore(createChatStore)({ dataDir: dir, lifecycle });
+      wrapConsoleRoutes(() => {})({}, { lifecycle, dataDir: dir, config, store });
+
+      const now = Date.now();
+      store.appendIncoming('private:10001', {
+        mid: 11, ts: now - 60_000, senderId: '10001', senderName: '主人', text: '我刚在QQ发了消息', media: [],
+      });
+
+      const conversationMessages = [
+        { id: 1, mid: 1, ts: now - 120_000, senderId: '999888', senderName: '主人', text: '早安', media: [] },
+        { id: 2, mid: 2, ts: now, senderId: '999888', senderName: '主人', text: '喝咖啡了吗', media: [] },
+      ];
+      const prompt = wrappedStable({
+        lifecycle,
+        chatKey: 'tg:private:999888',
+        isPrivate: true,
+        now: new Date(now),
+        cacheStableTranscript: true,
+        conversationMessages,
+        triggerEntries: [conversationMessages[1]],
+        memText: '- 主人喜欢美式',
+        stickerListText: '- s1 卖萌',
+      });
+
+      const idxTranscript = prompt.indexOf('【聊天记录】');
+      const idxRead = prompt.indexOf('【已读信息】');
+      const idxRecency = prompt.indexOf('【跨软件近期私聊参考');
+      const idxTime = prompt.indexOf('【当前时间】');
+      assert.ok(idxTranscript >= 0);
+      assert.ok(idxRead > idxTranscript);
+      assert.ok(idxRecency > idxRead);
+      assert.ok(idxTime > idxRecency);
+
+      const parsed = parseTranscriptUserPrompt(prompt);
+      assert.ok(parsed);
+      assert.equal(parsed.records.length, 2);
+      assert.ok(parsed.suffixBlocks.some((b) => b.startsWith('【跨软件近期私聊参考')));
+    } finally {
+      lifecycle.dispose?.();
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });

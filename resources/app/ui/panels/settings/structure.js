@@ -343,6 +343,7 @@ export function composeSettingsStructure({sections,host,read,write,request,save,
     field('telegram.pollTimeoutSec'),
     field('telegram.denyPrivate'),
     field('telegram.denyGroups'),
+    field('telegram.blockedUsers'),
     field('telegram.crossPlatformContext.maxMessages'),
     field('telegram.crossPlatformContext.maxAgeMinutes'),
   ].filter(Boolean);

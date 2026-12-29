@@ -7,6 +7,93 @@ import path from 'node:path';
 const sanitize = (s) => String(s).replace(/[^a-z0-9_]/gi, '_');
 const CONTENT_MAX = 300;      // content 截断（12-data §3.12）
 const PROMPT_MEMBERS_MAX = 15; // 提示词最多 15 成员
+const MBTI_REASON_MAX = 80;
+
+export const MBTI_TYPES = new Set([
+  'INTJ', 'INTP', 'ENTJ', 'ENTP',
+  'INFJ', 'INFP', 'ENFJ', 'ENFP',
+  'ISTJ', 'ISFJ', 'ESTJ', 'ESFJ',
+  'ISTP', 'ISFP', 'ESTP', 'ESFP',
+]);
+
+function normalizeMbtiConfidence(raw) {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (s === 'high' || s === '高' || s === '高把握') return 'high';
+  if (s === 'medium' || s === 'mid' || s === '中' || s === '中等' || s === '中等把握') return 'medium';
+  if (s === 'low' || s === '低' || s === '低把握') return 'low';
+  return '';
+}
+
+export function normalizeMbti(raw, fallbackTs = Date.now()) {
+  if (!raw) return null;
+  const isStr = typeof raw === 'string';
+  if (!isStr && (typeof raw !== 'object' || Array.isArray(raw))) return null;
+  const type = String(isStr ? raw : raw.type ?? '').trim().toUpperCase();
+  if (!MBTI_TYPES.has(type)) return null;
+  const reason = isStr ? '' : String(raw.reason ?? '').trim().slice(0, MBTI_REASON_MAX);
+  const source = !isStr && raw.source === 'manual' ? 'manual' : 'ai';
+  const model = (isStr || source === 'manual') ? '' : String(raw.model ?? '').trim().slice(0, 80);
+  const confidence = (isStr || source === 'manual') ? '' : normalizeMbtiConfidence(raw.confidence);
+  const rawTs = isStr ? NaN : Number(raw.updatedAt);
+  const updatedAt = Number.isFinite(rawTs) && rawTs > 0 ? rawTs : (Number.isFinite(Number(fallbackTs)) && Number(fallbackTs) > 0 ? Number(fallbackTs) : Date.now());
+  return { type, reason, source, updatedAt, ...(model ? { model } : {}), ...(confidence ? { confidence } : {}) };
+}
+
+const PROFILE_CAREER_MAX = 24;
+const PROFILE_GUIDE_MAX = 60;
+
+export function normalizeProfile(raw, fallbackTs = Date.now()) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const career = String(raw.career ?? '').trim().slice(0, PROFILE_CAREER_MAX);
+  const chatGuide = String(raw.chatGuide ?? '').trim().slice(0, PROFILE_GUIDE_MAX);
+  if (!career && !chatGuide) return null;
+  const source = raw.source === 'manual' ? 'manual' : 'ai';
+  const rawTs = Number(raw.updatedAt);
+  const updatedAt = Number.isFinite(rawTs) && rawTs > 0 ? rawTs : (Number.isFinite(Number(fallbackTs)) && Number(fallbackTs) > 0 ? Number(fallbackTs) : Date.now());
+  return {
+    ...(career ? { career } : {}),
+    ...(chatGuide ? { chatGuide } : {}),
+    source,
+    updatedAt,
+  };
+}
+
+export function summarizeActivePeriod(timestamps) {
+  if (!Array.isArray(timestamps)) return null;
+  const valid = [];
+  for (const raw of timestamps) {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n > 0) valid.push(n);
+  }
+  if (valid.length < 5) return null;
+  const hours = new Array(24).fill(0);
+  for (const ts of valid) {
+    const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) continue;
+    hours[d.getHours()] += 1;
+  }
+  let bestH = 0;
+  let bestCount = -1;
+  for (let h = 0; h < 24; h++) {
+    const count = hours[h] + hours[(h + 1) % 24] + hours[(h + 2) % 24];
+    if (count > bestCount) { bestCount = count; bestH = h; }
+  }
+  if (bestCount / valid.length < 0.28) {
+    return { label: '全天均衡出没', range: '', sampleCount: valid.length };
+  }
+  const c = (bestH + 1.5) % 24;
+  let label = '夜猫子出没';
+  if (c < 5) label = '凌晨深夜党';
+  else if (c < 9) label = '早起出没';
+  else if (c < 12) label = '上午活跃';
+  else if (c < 14.5) label = '午间出没';
+  else if (c < 18.5) label = '午后活跃';
+  else if (c < 22.5) label = '晚间活跃';
+  const pad = (v) => String(v).padStart(2, '0');
+  const endH = (bestH + 3) % 24;
+  const range = `${pad(bestH)}:00–${pad(endH === 0 ? 24 : endH)}:00`;
+  return { label, range, sampleCount: valid.length };
+}
 
 function memberFileName(userId, name) {
   if (userId && /^\d+$/.test(userId)) return `${userId}.json`;
@@ -77,6 +164,16 @@ export function createMemoryStore({ dataDir, log = console, cfg = () => ({}) } =
         if (!contents.has(item.content)) { merged.impressions.push(item); contents.add(item.content); }
       }
       merged.impressions.sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
+      const targetMbti = normalizeMbti(target.mbti);
+      const namedMbti = normalizeMbti(named.mbti);
+      if (targetMbti) merged.mbti = targetMbti;
+      else if (namedMbti) merged.mbti = namedMbti;
+      const targetProfile = normalizeProfile(target.profile);
+      const namedProfile = normalizeProfile(named.profile);
+      if (targetProfile?.source === 'manual') merged.profile = targetProfile;
+      else if (namedProfile?.source === 'manual') merged.profile = namedProfile;
+      else if (targetProfile) merged.profile = targetProfile;
+      else if (namedProfile) merged.profile = namedProfile;
       merged.updatedAt = Math.max(Number(target.updatedAt) || 0, Number(named.updatedAt) || 0);
       merged.lastConsolidatedAt = Math.max(Number(target.lastConsolidatedAt) || 0, Number(named.lastConsolidatedAt) || 0);
       try {
@@ -213,6 +310,12 @@ export function createMemoryStore({ dataDir, log = console, cfg = () => ({}) } =
     for (const m of list) {
       const who = notes[String(m.userId ?? '')] || m.name || m.userId || '未知';
       for (const imp of m.impressions) lines.push(`- ${who}：${imp.content}`);
+      const mbti = normalizeMbti(m.mbti);
+      if (mbti) {
+        const confMap = { high: '高把握', medium: '中等把握', low: '低把握' };
+        const confTag = mbti.confidence && confMap[mbti.confidence] ? `（${confMap[mbti.confidence]}）` : '';
+        lines.push(`- ${who}（性格倾向隐藏参考：${mbti.type}${confTag}${mbti.reason ? `，${mbti.reason}` : ''}；仅作相处分寸参考，聊天中严禁直接提及MBTI字母或给对方贴标签）`);
+      }
     }
     const text=lines.length > 1 ? lines.join('\n') : '';
     // Optional layout metadata preserves complete (possibly multiline)
@@ -244,17 +347,27 @@ export function createMemoryStore({ dataDir, log = console, cfg = () => ({}) } =
     return meta?.lastConsolidatedAt ?? 0;
   }
 
-  function replaceMember(chatKey, { userId, name, impressions }) {
+  function replaceMember(chatKey, { userId, name, impressions, mbti, profile }) {
     const members = ensureChat(chatKey);
     const file = memberFileName(userId, name);
+    const prev = members.get(file);
+    const nowTs = Date.now();
     const m = {
       userId: String(userId ?? ''), name: String(name ?? ''),
       impressions: (impressions ?? []).slice(0, 20).map((x) => ({
         content: String(x.content ?? x).trim().slice(0, CONTENT_MAX),
-        createdAt: x.createdAt ?? Date.now(),
+        createdAt: x.createdAt ?? nowTs,
       })).filter((x) => x.content),
-      updatedAt: Date.now(), lastConsolidatedAt: Date.now(),
+      updatedAt: nowTs, lastConsolidatedAt: nowTs,
     };
+    const nextMbti = mbti === undefined
+      ? normalizeMbti(prev?.mbti, nowTs)
+      : (mbti === null ? null : normalizeMbti(mbti, nowTs));
+    if (nextMbti) m.mbti = nextMbti;
+    const nextProfile = profile === undefined
+      ? normalizeProfile(prev?.profile, nowTs)
+      : (profile === null ? null : normalizeProfile(profile, nowTs));
+    if (nextProfile) m.profile = nextProfile;
     if (!persist(chatKey, file, m)) return null;
     members.set(file, m);
     return { ...m, impressions: [...m.impressions].reverse() };

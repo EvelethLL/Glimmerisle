@@ -127,6 +127,10 @@ describe('telegram settings UI', () => {
 
     const structureSrc = fs.readFileSync(path.join(APP_ROOT, 'ui', 'panels', 'settings', 'structure.js'), 'utf8');
     assert.ok(structureSrc.includes("['telegram','Telegram']") || structureSrc.includes("['telegram', 'Telegram']"));
+    assert.ok(structureSrc.includes("field('telegram.blockedUsers')"));
+
+    const panelSrc = fs.readFileSync(path.join(APP_ROOT, 'ui', 'panels', 'settings', 'panel.js'), 'utf8');
+    assert.ok(panelSrc.includes("'telegram.blockedUsers'"));
   });
 
   it('validates TG ID lists, negative supergroup IDs, and ownerLinks drafts', () => {

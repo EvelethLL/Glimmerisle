@@ -1,6 +1,7 @@
 import { chatCompletionWithRetry, emptyUsage, addUsage, resolveApiKey } from '../../src/kernel/llm.js';
 import { effectiveGlobalBlocklist } from '../../src/kernel/ingest.js';
 import { captureModelNames } from '../../src/kernel/model-names.js';
+import { normalizeMbti, normalizeProfile } from '../../src/kernel/memory.js';
 // 模型输出只作数据解析，绝不 eval；兼容代码围栏、解释前后缀、单引号和尾逗号。
 export function extractJsonObject(text) {
   const source = String(text ?? '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
@@ -165,6 +166,16 @@ export function createMemoryConsolidator({ cfg, memory, store, sessions = null, 
       previous._sources = [...(previous._sources ?? [previous._source]), member._source];
       const seen = new Set();
       previous.impressions = [...previous.impressions, ...member.impressions].filter((item) => !seen.has(item.content) && seen.add(item.content));
+      const prevMbti = normalizeMbti(previous.mbti);
+      const nextMbti = normalizeMbti(member.mbti);
+      if ((!prevMbti && nextMbti) || (nextMbti?.source === 'manual' && prevMbti?.source !== 'manual')) {
+        previous.mbti = nextMbti;
+      }
+      const prevProfile = normalizeProfile(previous.profile);
+      const nextProfile = normalizeProfile(member.profile);
+      if ((!prevProfile && nextProfile) || (nextProfile?.source === 'manual' && prevProfile?.source !== 'manual')) {
+        previous.profile = nextProfile;
+      }
     }
     targets = [...identities.values()];
     if (!Array.isArray(suppliedHistory)) targets = targets.filter(member => !blocked.has(member.userId));
@@ -220,22 +231,51 @@ export function createMemoryConsolidator({ cfg, memory, store, sessions = null, 
         }));
         const roleLabel = isPrivate ? '私聊对象' : '群友';
         const botCtxRule = isPrivate ? 'messages 中若附带 afterBot 仅为理解对方回复的语境，严禁把 afterBot 的内容当成该成员自身特征。' : '';
+        const existingMbti = normalizeMbti(member.mbti, nowMs);
+        const manualLocked = existingMbti?.source === 'manual';
+        const includeExistingMbti = Boolean(existingMbti && (manualLocked || isAuto));
+        const existingProfile = normalizeProfile(member.profile, nowMs);
+        const profileManualLocked = existingProfile?.source === 'manual';
+        const includeExistingProfile = Boolean(existingProfile && (profileManualLocked || isAuto));
+        const mbtiUpdateRule = !existingMbti
+          ? ''
+          : (isAuto
+            ? '若已有 mbti 则遵循保守原则，仅在近期新发言给出明显不同倾向时更新。'
+            : '本次为手动整理，请严格按上述校准规则重新独立判断，不必沿用旧推测。');
+        const profileUpdateRule = !existingProfile
+          ? ''
+          : (isAuto
+            ? '若已有 profile 则遵循保守原则，仅在近期新发言给出明显新方向时更新。'
+            : '本次为手动整理，请结合最新印象重新独立归纳，不必沿用旧结果。');
+        const mbtiRule = manualLocked
+          ? '该成员的 MBTI 已由人工确认，请原样保留，不要改动或清空。'
+          : `同时根据其说话风格与长期印象，做日常交流风格的倾向性 MBTI 归纳（沟通风格参考，非严谨心理诊断），放在独立字段 mbti（不占印象条数）。判断规则：1. 证据门槛与有效发言：只要该成员已有至少 2 条印象，或近期有至少 5 条有效发言，就请给出倾向性判断；有效发言指含实质观点、情绪、生活/兴趣细节或连续互动的句子，明确排除纯表情/[图片]、复读、机械短回（如“哈哈/早/收到/+1”）和无上下文转发；仅当资料极度匮乏（印象不足 2 条且有效发言不足 5 条）时才输出 "mbti": null。2. 四维独立取证：E/I、S/N、T/F、J/P 必须分别寻找证据，严禁因为整体印象像某一型就倒推四个字母。3. 把握度（confidence）：按证据充分程度输出 "high"（多维稳定一致）、"medium"（倾向明确但部分维度模糊）或 "low"（证据偏少或存在摇摆）。4. 冲突证据处理：若长期印象与近期发言相反，优先长期稳定模式，近期内容仅作修正，并主动下调 confidence。5. 反群聊偏差校准：① E/I（双向平衡，勿默认判 I 或判 E）：普通群聊接话、问候、日常分享属于线上常态，不单独作为判 E 的依据；明显倾向边聊边发散思考、频繁主动调动多人气氛、语气外放有强情绪感染力的判 E；倾向独自消化后再输出观点、偏好独立钻研或聚焦少数话题深聊、语气较内敛克制的判 I。② J/P：严禁把「闲聊语气轻松随性」一律判 P；表达有明确立场/结论、在意规律/作息/步骤/秩序与把事落定应判 J，明显偏好开放试探、边走边看才判 P。③ 去刻板模板：不要套「聊技术=ENTP/INTP、发图亲昵=ESFP/ENFP」的固定模板，从 16 型全谱系客观判断。6. 依据写法：reason 不超过 60 字，须写「行为证据+维度判断」（例：“偏好独立分析、重视结构与结论，交流范围较聚焦”）。${mbtiUpdateRule}`;
+        const profileRule = profileManualLocked
+          ? '该成员的适配方向与相处指南已由人工确认，请原样保留，不要改动或清空。'
+          : `同时在独立字段 profile 中总结两项实用画像（不占印象条数）：① career（现实正经向适配方向，不超过 16 字，如“自动化工程架构师”“视觉美术策划”“社区运营顾问”，根据日常发言体现的思维方式、关注领域与行为偏好客观归纳，禁止搞笑或中二头衔；资料不足留空）；② chatGuide（一句话相处指南，不超过 45 字，说明怎么和对方聊天最合拍或需要注意什么，如“聊工程架构与新工具最易打开话匣，直奔主题更合拍”；资料不足留空）。两项均无依据时输出 "profile": null。${profileUpdateRule}`;
+        const outputTemplate = '只输出 JSON：{"impressions":[{"content":"...","createdAt":数字}],"mbti":{"type":"INTP","confidence":"medium","reason":"行为证据+维度判断"} 或 null,"profile":{"career":"现实职业方向","chatGuide":"一句话相处指南"} 或 null}。';
         const promptLines = newMember
           ? [
               `请只根据这个${roleLabel}最近的发言提炼长期人物画像，不要编造。`,
               '长期特征（可记）：身份与关系定位、稳定兴趣/习惯/作息、说话风格/口头禅/雷点、跨天反复出现的关注点。短期状态（不记）：当下临时情绪或一次性状态、单次闲聊接龙、无信息量短句；具体某天发生的小事由记忆本负责，此处只留精炼画像。',
-              `今天是 ${todayStr}。每条最多120字，最多${maxKeep}条。${botCtxRule}只输出 JSON：{"impressions":[{"content":"...","createdAt":${nowMs}}]}。`,
+              mbtiRule,
+              profileRule,
+              `今天是 ${todayStr}。每条最多120字，最多${maxKeep}条。${botCtxRule}只输出 JSON：{"impressions":[{"content":"...","createdAt":${nowMs}}],"mbti":{"type":"INTP","confidence":"medium","reason":"行为证据+维度判断"} 或 null,"profile":{"career":"现实职业方向","chatGuide":"一句话相处指南"} 或 null}。`,
             ]
           : recentMessages.length > 0
             ? [
                 `请结合对方近期发言整理并更新其长期人物画像（今天是 ${todayStr}）。`,
                 '区分长期与短期：✅ 长期（身份与关系定位、稳定兴趣/习惯/作息、说话风格/雷点、跨天反复出现的关注点）；❌ 短期（当下临时情绪/状态、单次闲聊/接龙、无信息量短句）。具体某天事件由记忆本记录，此处只保留精炼画像。',
                 `增删改规则（保守原则）：1. 保留优先：绝对不能因为最近聊天没提到就删除旧的长期印象；2. 仅在重复合并、内容空洞，或被近期新发言明确更新/推翻时才修改或删除；3. 只有出现旧印象未覆盖的新长期特征时才新增，日常寒暄保持原样、宁缺毋滥，绝不编造；4. 未改动的旧印象保留原 createdAt，新增或改写条目填 ${nowMs}。`,
-                `${botCtxRule}每条最多120字，最多${maxKeep}条，且不得清空全部已有印象。只输出 JSON：{"impressions":[{"content":"...","createdAt":数字}]}。`,
+                mbtiRule,
+                profileRule,
+                `${botCtxRule}每条最多120字，最多${maxKeep}条，且不得清空全部已有印象。${outputTemplate}`,
               ]
             : [
                 '近期无新发言。请仅整理现有印象：合并重复、删除空洞条目，不得新增事实或条数，也不得清空全部旧印象。',
-                `今天是 ${todayStr}。每条最多120字，最多${maxKeep}条。只输出 JSON：{"impressions":[{"content":"...","createdAt":数字}]}。`,
+                mbtiRule,
+                profileRule,
+                `今天是 ${todayStr}。每条最多120字，最多${maxKeep}条。${outputTemplate}`,
               ];
         const prompt = [
           ...promptLines,
@@ -244,6 +284,8 @@ export function createMemoryConsolidator({ cfg, memory, store, sessions = null, 
             userId: member.userId,
             name: member.displayName,
             impressions: existingImpressions,
+            ...(includeExistingMbti ? { mbti: { type: existingMbti.type, reason: existingMbti.reason, source: existingMbti.source, ...(existingMbti.confidence ? { confidence: existingMbti.confidence } : {}) } } : {}),
+            ...(includeExistingProfile ? { profile: { ...(existingProfile.career ? { career: existingProfile.career } : {}), ...(existingProfile.chatGuide ? { chatGuide: existingProfile.chatGuide } : {}), source: existingProfile.source } } : {}),
             ...(recentMessages.length ? { messages: recentMessages } : {}),
           }),
         ].join('\n');
@@ -286,7 +328,65 @@ export function createMemoryConsolidator({ cfg, memory, store, sessions = null, 
           }).filter((item) => item.content && !seen.has(item.content) && seen.add(item.content)).slice(0, maxKeep);
           if (!newMember && member.impressions.length > 0 && !impressions.length) throw new Error('整理结果清空了全部旧印象，已保留原档');
           if (newMember && !impressions.length) throw new Error('没有可用于新建的长期印象，原档保留');
-          output.push({ userId: member.userId, name: member.name, impressions, ...(member._sources ? { _sources: member._sources } : member._source ? { _source: member._source } : {}) });
+          const memberMatch = parsed.members?.find((m) => String(m.userId ?? '') === member.userId);
+          const hasMbtiField = Object.hasOwn(parsed, 'mbti') || (memberMatch && Object.hasOwn(memberMatch, 'mbti'));
+          const rawMbti = Object.hasOwn(parsed, 'mbti') ? parsed.mbti : memberMatch?.mbti;
+          let nextMbti = existingMbti ?? null;
+          if (manualLocked) {
+            nextMbti = existingMbti;
+          } else if (!hasMbtiField || rawMbti === undefined) {
+            nextMbti = existingMbti ?? null;
+          } else if (rawMbti === null) {
+            nextMbti = (!recentMessages.length && existingMbti) ? existingMbti : null;
+          } else {
+            const candidate = normalizeMbti(rawMbti, nowMs);
+            if (candidate) {
+              const usedModel = String(result._usedModel ?? result.model ?? overrides?.model ?? c.api?.model ?? '').trim().slice(0, 80);
+              const unchanged = existingMbti
+                && existingMbti.type === candidate.type
+                && existingMbti.reason === candidate.reason
+                && (existingMbti.confidence ?? '') === (candidate.confidence ?? '');
+              const model = usedModel || (unchanged ? existingMbti.model : '') || '';
+              nextMbti = {
+                type: candidate.type,
+                reason: candidate.reason,
+                source: 'ai',
+                updatedAt: unchanged ? existingMbti.updatedAt : nowMs,
+                ...(model ? { model } : {}),
+                ...(candidate.confidence ? { confidence: candidate.confidence } : {}),
+              };
+            } else {
+              nextMbti = existingMbti ?? null;
+            }
+          }
+          const hasProfileField = Object.hasOwn(parsed, 'profile') || (memberMatch && Object.hasOwn(memberMatch, 'profile'));
+          const rawProfile = Object.hasOwn(parsed, 'profile') ? parsed.profile : memberMatch?.profile;
+          let nextProfile = existingProfile ?? null;
+          if (profileManualLocked) {
+            nextProfile = existingProfile;
+          } else if (!hasProfileField || rawProfile === undefined) {
+            nextProfile = existingProfile ?? null;
+          } else if (rawProfile === null) {
+            nextProfile = (!recentMessages.length && existingProfile) ? existingProfile : null;
+          } else {
+            const candidateProfile = normalizeProfile(rawProfile, nowMs);
+            if (candidateProfile) {
+              const unchangedProfile = existingProfile
+                && (existingProfile.career ?? '') === (candidateProfile.career ?? '')
+                && (existingProfile.chatGuide ?? '') === (candidateProfile.chatGuide ?? '');
+              nextProfile = {
+                ...(candidateProfile.career ? { career: candidateProfile.career } : {}),
+                ...(candidateProfile.chatGuide ? { chatGuide: candidateProfile.chatGuide } : {}),
+                source: 'ai',
+                updatedAt: unchangedProfile ? existingProfile.updatedAt : nowMs,
+              };
+            } else {
+              nextProfile = existingProfile ?? null;
+            }
+          }
+          const latestMsg = history.findLast((m) => String(m.senderId) === String(member.userId) && String(m.senderName ?? '').trim() && String(m.senderName ?? '').trim() !== String(member.userId));
+          const freshName = String(latestMsg?.senderName ?? '').trim() || member.name;
+          output.push({ userId: member.userId, name: freshName, impressions, mbti: nextMbti, profile: nextProfile, ...(member._sources ? { _sources: member._sources } : member._source ? { _source: member._source } : {}) });
         } catch (err) {
           if (controller.signal.aborted) throw err;
           failures.push({ userId: member.userId, name: member.displayName, error: String(err?.message ?? err) });

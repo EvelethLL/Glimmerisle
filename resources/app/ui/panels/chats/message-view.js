@@ -124,56 +124,158 @@ export function resolveSenderProfile(message, { selfIdentity = null, chatKey = '
  * Deduplicates and caches Telegram avatar fetches via `/api/telegram/avatar` per
  * `(tgUserId, version)` so long TG chats never spam the backend or flash blank.
  */
-export function createTgAvatarLoader({ request, onUpdate } = {}) {
+export function createTgAvatarLoader({ request, onUpdate, maxConcurrent = 4, retryCooldownMs = 15_000, missCooldownMs = 5 * 60_000, maxAutoRetries = 2 } = {}) {
   const entries = new Map();
+  const retryTimers = new Map();
+  const queue = [];
+  const queued = new Set();
+  const cap = Math.max(1, Number(maxConcurrent) || 4);
+  const cooldown = Math.max(0, Number(retryCooldownMs) || 15_000);
+  const missCooldown = Math.max(0, Number(missCooldownMs) || 5 * 60_000);
+  const autoRetryCap = Math.max(0, Math.floor(Number(maxAutoRetries) || 0));
+  let active = 0;
   let disposed = false;
+
+  const cancelRetry = (key) => {
+    const timer = retryTimers.get(key);
+    if (timer) {
+      clearTimeout(timer);
+      retryTimers.delete(key);
+    }
+  };
+
+  const clearAllRetries = () => {
+    for (const timer of retryTimers.values()) clearTimeout(timer);
+    retryTimers.clear();
+  };
+
+  const scheduleRetry = (key, version, retries) => {
+    if (disposed || retries > autoRetryCap || cooldown <= 0) return;
+    cancelRetry(key);
+    const timer = setTimeout(() => {
+      retryTimers.delete(key);
+      if (disposed) return;
+      const latest = entries.get(key);
+      if (!latest || latest.version !== version || latest.status !== 'error') return;
+      enqueue(key, { version, refresh: false });
+    }, cooldown);
+    timer.unref?.();
+    retryTimers.set(key, timer);
+  };
+
+  const pump = () => {
+    while (!disposed && active < cap && queue.length > 0) {
+      const task = queue.shift();
+      queued.delete(task.key);
+      const cur = entries.get(task.key);
+      if (!cur || cur.version !== task.version || cur.status !== 'loading') continue;
+      active += 1;
+      const query = task.refresh ? { userId: task.key, refresh: '1' } : { userId: task.key };
+      void Promise.resolve()
+        .then(() => request('GET', '/api/telegram/avatar', undefined, query))
+        .then((res) => {
+          if (disposed) return;
+          const latest = entries.get(task.key);
+          if (!latest || latest.version !== task.version) return;
+          const nextUrl = res?.found && typeof res.dataUrl === 'string' && res.dataUrl.startsWith('data:image/')
+            ? res.dataUrl
+            : '';
+          if (nextUrl) {
+            cancelRetry(task.key);
+            entries.set(task.key, { status: 'ready', dataUrl: nextUrl, version: task.version, retries: 0 });
+            if (nextUrl !== task.prevDataUrl) onUpdate?.(task.key, nextUrl);
+          } else if (res?.transient === true || res?.ok === false) {
+            const nextRetries = (task.retries || 0) + 1;
+            entries.set(task.key, {
+              status: 'error',
+              dataUrl: task.prevDataUrl,
+              version: task.version,
+              retryAfter: Date.now() + cooldown,
+              retries: nextRetries,
+            });
+            scheduleRetry(task.key, task.version, nextRetries);
+          } else {
+            cancelRetry(task.key);
+            entries.set(task.key, {
+              status: 'miss',
+              dataUrl: '',
+              version: task.version,
+              retryAfter: Date.now() + missCooldown,
+              retries: 0,
+            });
+            if (task.prevDataUrl) onUpdate?.(task.key, '');
+          }
+        })
+        .catch(() => {
+          if (disposed) return;
+          const latest = entries.get(task.key);
+          if (latest && latest.version === task.version && latest.status === 'loading') {
+            const nextRetries = (task.retries || 0) + 1;
+            entries.set(task.key, {
+              status: 'error',
+              dataUrl: task.prevDataUrl,
+              version: task.version,
+              retryAfter: Date.now() + cooldown,
+              retries: nextRetries,
+            });
+            scheduleRetry(task.key, task.version, nextRetries);
+          }
+        })
+        .finally(() => {
+          active = Math.max(0, active - 1);
+          if (!disposed && queue.length > 0) pump();
+        });
+    }
+  };
+
+  const enqueue = (tgUserId, { version = '', refresh = false } = {}) => {
+    const key = String(tgUserId ?? '').trim();
+    if (disposed || !key || typeof request !== 'function') return;
+    const existing = entries.get(key);
+    if (existing && existing.version === version && existing.status === 'loading') return;
+    if (existing && existing.version === version && !refresh) {
+      if ((existing.status === 'error' || existing.status === 'miss') && Date.now() >= (existing.retryAfter || 0)) {
+        // Cooldown elapsed: allow retry
+      } else {
+        return;
+      }
+    }
+
+    cancelRetry(key);
+    const prevDataUrl = existing?.dataUrl || '';
+    const retries = refresh ? 0 : (existing?.retries || 0);
+    entries.set(key, { status: 'loading', dataUrl: prevDataUrl, version, retries });
+
+    if (refresh) {
+      const idx = queue.findIndex((item) => item.key === key);
+      if (idx >= 0) queue.splice(idx, 1);
+      queued.delete(key);
+    }
+    if (!queued.has(key)) {
+      queued.add(key);
+      queue.push({ key, version, refresh, prevDataUrl, retries });
+    }
+    pump();
+  };
 
   return {
     get(tgUserId) {
       const key = String(tgUserId ?? '').trim();
       return key ? (entries.get(key)?.dataUrl || '') : '';
     },
-    ensure(tgUserId, { version = '', refresh = false } = {}) {
-      const key = String(tgUserId ?? '').trim();
-      if (disposed || !key || typeof request !== 'function') return;
-      const existing = entries.get(key);
-      if (existing && existing.version === version && !refresh) return;
-
-      const prevDataUrl = existing?.dataUrl || '';
-      entries.set(key, { status: 'loading', dataUrl: prevDataUrl, version });
-
-      const query = refresh ? { userId: key, refresh: '1' } : { userId: key };
-      void Promise.resolve()
-        .then(() => request('GET', '/api/telegram/avatar', undefined, query))
-        .then((res) => {
-          if (disposed) return;
-          const cur = entries.get(key);
-          if (!cur || cur.version !== version) return;
-          const nextUrl = res?.found && typeof res.dataUrl === 'string' && res.dataUrl.startsWith('data:image/')
-            ? res.dataUrl
-            : '';
-          if (nextUrl) {
-            entries.set(key, { status: 'ready', dataUrl: nextUrl, version });
-            if (nextUrl !== prevDataUrl) onUpdate?.(key, nextUrl);
-          } else {
-            entries.set(key, { status: 'miss', dataUrl: '', version });
-            if (prevDataUrl) onUpdate?.(key, '');
-          }
-        })
-        .catch(() => {
-          if (disposed) return;
-          const cur = entries.get(key);
-          if (cur && cur.version === version && cur.status === 'loading') {
-            entries.set(key, { status: 'miss', dataUrl: prevDataUrl, version });
-          }
-        });
-    },
+    ensure: enqueue,
     clear() {
+      clearAllRetries();
       entries.clear();
+      queue.length = 0;
+      queued.clear();
     },
     dispose() {
       disposed = true;
+      clearAllRetries();
       entries.clear();
+      queue.length = 0;
+      queued.clear();
     },
   };
 }

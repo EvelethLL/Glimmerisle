@@ -1,0 +1,145 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "默认配置查看词典概览",
+      "input": {
+        "tool": "preview",
+        "args": {}
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "inScope": true,
+          "builtinCount": 14,
+          "customCount": 0,
+          "matchedCount": 0,
+          "injectedText": ""
+        },
+        "resultIncludes": "Gemini娘 / 极其猫",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "命中极其猫与极其极其：提示同源接梗、不特意抗议",
+      "input": {
+        "tool": "preview",
+        "args": {
+          "text": "别极其极其啦，极其猫又上线了"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "matchedCount": 1,
+          "matchedIds": ["gemini-jiqimao"]
+        },
+        "resultIncludes": "不必特意抗议或辩解",
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "负样本：易混淆称呼与日常词汇不误触发",
+      "inputs": [
+        {
+          "tool": "preview",
+          "args": { "text": "大豆包今天怎么样" }
+        },
+        {
+          "tool": "preview",
+          "args": { "text": "我用豆包查了点资料" }
+        },
+        {
+          "tool": "preview",
+          "args": { "text": "这件事极其重要" }
+        },
+        {
+          "tool": "preview",
+          "args": { "text": "晚上吃什么" }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "results": [
+          { "ok": true, "result": { "matchedCount": 0, "injectedText": "" } },
+          { "ok": true, "result": { "matchedCount": 0, "injectedText": "" } },
+          { "ok": true, "result": { "matchedCount": 0, "injectedText": "" } },
+          { "ok": true, "result": { "matchedCount": 0, "injectedText": "" } }
+        ],
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "命中其他 AI 娘热梗（DeepSeek娘 / Claude娘 / Grok娘）",
+      "input": {
+        "tool": "preview",
+        "args": {
+          "text": "刚才看蓝色大肥鱼和克劳德小姐吵架，旁边 Grok娘 在拱火"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "matchedCount": 3,
+          "matchedIds": ["deepseek-chan", "claude-chan", "grok-chan"]
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "总开关关闭：不注入",
+      "config": {
+        "enabled": false
+      },
+      "input": {
+        "tool": "preview",
+        "args": {
+          "text": "极其猫是谁"
+        }
+      },
+      "expect": {
+        "ok": true,
+        "result": {
+          "matchedCount": 0,
+          "injectedText": ""
+        },
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    },
+    {
+      "name": "targets 限定范围：命中与不命中",
+      "config": {
+        "targets": "20001, -100999"
+      },
+      "inputs": [
+        {
+          "tool": "preview",
+          "args": { "chatKey": "group:20001", "text": "极其猫" }
+        },
+        {
+          "tool": "preview",
+          "args": { "chatKey": "tg:group:-100999", "text": "极其猫" }
+        },
+        {
+          "tool": "preview",
+          "args": { "chatKey": "group:88888", "text": "极其猫" }
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "results": [
+          { "ok": true, "result": { "inScope": true, "matchedCount": 1 } },
+          { "ok": true, "result": { "inScope": true, "matchedCount": 1 } },
+          { "ok": true, "result": { "inScope": false, "matchedCount": 0, "injectedText": "" } }
+        ],
+        "sendCount": 0,
+        "httpCount": 0
+      }
+    }
+  ]
+}

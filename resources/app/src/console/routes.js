@@ -16,13 +16,14 @@ import { deepMerge, sanitizeConfigForApi } from '../kernel/config.js';
 import { buildSystemPrompt } from '../kernel/prompt.js';
 import { createCompositionLifecycle } from '../kernel/composition-lifecycle.js';
 import { createModelNameResolver, providerDisplayName } from '../kernel/model-names.js';
-import { safeFetch } from '../kernel/safe-fetch.js';
+import { downloadImageAsDataUrl, safeFetch } from '../kernel/safe-fetch.js';
 import { buildToolAvailabilityContext } from '../kernel/tools.js';
 import { chatCompletion, resolveRequestApiKey } from '../kernel/llm.js';
 import { dialectProvider } from '../../bundled/llm-dialects/dialects.js';
 import { createMediaDataAdapter, createMemoryConsolidationAdapter, respondJson } from './memory-media-adapters.js';
 import { createMemberNoteController } from './member-notes.js';
 import { createMemberEditorController } from './member-editor.js';
+import { summarizeActivePeriod } from '../kernel/memory.js';
 import { createPersonaTemplateController } from './persona-templates.js';
 import { createPersonaByChatController } from './persona-by-chat.js';
 import { createFeedbackDraftController } from './feedback-draft.js';
@@ -457,35 +458,39 @@ export function registerConsoleRoutes(http, deps) {
     const named=row=>({...row,chatName:nameFor(row.chatKey)});
     return {stats:{...stats,chats:stats.chats.map(named),sessions:stats.sessions.map(named)},selectedName:nameFor(selectedKey)};
   }
+  const CHAT_NAME_CACHE_TTL_MS = 30_000;
   const chatNameCache = new Map();
-  async function chatNameFor(chatKey) {
+  async function chatNameFor(chatKey, { refresh = false } = {}) {
     const parsed = parseChatKey(chatKey);
     if (!parsed) return '';
+    const nowMs = Date.now();
     if (parsed.platform === 'tg') {
       const cacheKey = String(chatKey);
-      if (chatNameCache.has(cacheKey)) return chatNameCache.get(cacheKey);
+      const cached = chatNameCache.get(cacheKey);
+      if (!refresh && cached && cached.expiresAt > nowMs) return cached.value;
       let timer;
       try {
         const fn = parsed.kind === 'group'
-          ? transport?.actions?.getGroupName?.(chatKey)
-          : transport?.actions?.getChatInfo?.(chatKey);
+          ? transport?.actions?.getGroupName?.(chatKey, { refresh })
+          : transport?.actions?.getChatInfo?.(chatKey, { refresh });
         const result = await Promise.race([
           Promise.resolve(fn),
           new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('TG 名称查询超时')), 3000); }),
         ]);
         const rawName = typeof result === 'string' ? result : (result?.title || result?.name || '');
         const label = rawName ? `[TG] ${String(rawName).trim()}` : `[TG] ${parsed.kind === 'group' ? '群' : '私聊'} ${parsed.id}`;
-        chatNameCache.set(cacheKey, label);
+        chatNameCache.set(cacheKey, { value: label, expiresAt: nowMs + CHAT_NAME_CACHE_TTL_MS });
         return label;
       } catch {
-        return `[TG] ${parsed.kind === 'group' ? '群' : '私聊'} ${parsed.id}`;
+        return cached?.value || `[TG] ${parsed.kind === 'group' ? '群' : '私聊'} ${parsed.id}`;
       } finally {
         clearTimeout(timer);
       }
     }
     if (!String(chatKey).startsWith('group:')) return '';
     const groupId = Number(String(chatKey).slice(6));
-    if (chatNameCache.has(groupId)) return chatNameCache.get(groupId);
+    const cached = chatNameCache.get(groupId);
+    if (!refresh && cached && cached.expiresAt > nowMs) return cached.value;
     let timer;
     try {
       const result = await Promise.race([
@@ -493,10 +498,10 @@ export function registerConsoleRoutes(http, deps) {
         new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('群名查询超时')), 3000); }),
       ]);
       const name = String(result ?? '').trim();
-      chatNameCache.set(groupId, name);
+      chatNameCache.set(groupId, { value: name, expiresAt: nowMs + CHAT_NAME_CACHE_TTL_MS });
       return name;
     } catch {
-      return '';
+      return cached?.value || '';
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -1423,7 +1428,11 @@ export function registerConsoleRoutes(http, deps) {
   http.route('POST', /^\/api\/sessions\/(?<id>[^/]+)\/(?<op>retry|abort)$/, ({ params }) => { const result = params.op === 'retry' ? orchestrator.retrySession(params.id) : orchestrator.abortSession(params.id); if (!result?.ok) bad(result?.error ?? '会话操作冲突', 409); return result; });
   const visibleChat=(query,key)=>query?.scope!=='allowlist'||chatIsVisible(cfg(),key);
   const requireVisibleChat=(query,key)=>{if(!visibleChat(query,key))bad('此聊天不在聊天白名单中',404);};
-  http.route('GET', '/api/chats', async ({query}) => ({ chats: (await Promise.all(store.listChats().filter(chat=>visibleChat(query,chat.chatKey)).map(async (chat) => serializeChat({ ...chat, chatName: await chatNameFor(chat.chatKey) })))).filter(chat=>visibleChat(query,chat.chatKey)) }));
+  http.route('GET', '/api/chats', async ({query}) => {
+    const refresh = query?.refresh === '1' || query?.refresh === 'true';
+    const chats = (await Promise.all(store.listChats().filter(chat=>visibleChat(query,chat.chatKey)).map(async (chat) => serializeChat({ ...chat, chatName: await chatNameFor(chat.chatKey, { refresh }) })))).filter(chat=>visibleChat(query,chat.chatKey));
+    return { chats };
+  });
   http.route('GET', /^\/api\/chats\/(?<key>(?:tg_)?(?:group|private)_\d+)\/messages$/, ({ params, query }) => {
     const chatKey = chatKeyOf(params.key), limit = Math.min(500, Math.max(1, Math.floor(Number(query.limit) || 500)));
     requireVisibleChat(query,chatKey);
@@ -1547,8 +1556,75 @@ export function registerConsoleRoutes(http, deps) {
     return { files: [...files.values()].sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0)), consolidating: [...memoryConsolidation.running].filter(key=>visibleChat(query,key)) };
   });
   http.route('GET', /^\/api\/memory-files\/(?:(?<platform>tg)_)?(?<kind>group|private)_(?<id>\d+)$/, ({ params,query }) => {
-    const chatKey = memoryKey(params.kind, params.id, params.platform);requireVisibleChat(query,chatKey);const members = memory?.query?.(chatKey) ?? [];
-    return { memberImpression: members, members: members.map((member) => ({ userId: member.userId, name: member.name, impressions: member.impressions, updatedAt: member.updatedAt, lastConsolidatedAt: member.lastConsolidatedAt })) };
+    const chatKey = memoryKey(params.kind, params.id, params.platform);
+    requireVisibleChat(query,chatKey);
+    const members = memory?.query?.(chatKey) ?? [];
+    const latestNames = new Map();
+    const timestampsByUid = new Map();
+    const recentMsgs = store?.recent?.(chatKey, 1500) ?? [];
+    for (const msg of recentMsgs) {
+      if (!msg || msg.self) continue;
+      const uid = String(msg.senderId ?? '').trim();
+      if (!uid) continue;
+      const sName = String(msg.senderName ?? '').trim();
+      if (sName && sName !== uid) latestNames.set(uid, sName);
+      if (!msg.recalled && !msg.isPoke) {
+        const ts = Number(msg.ts);
+        if (Number.isFinite(ts) && ts > 0) {
+          let list = timestampsByUid.get(uid);
+          if (!list) { list = []; timestampsByUid.set(uid, list); }
+          list.push(ts);
+        }
+      }
+    }
+    const resolvedMembers = members.map((member) => {
+      const uid = String(member.userId);
+      const activePeriod = summarizeActivePeriod(timestampsByUid.get(uid));
+      return {
+        ...member,
+        name: latestNames.get(uid) || member.name,
+        profile: member.profile ?? null,
+        activePeriod,
+      };
+    });
+    return {
+      memberImpression: resolvedMembers,
+      members: resolvedMembers.map((member) => ({ userId: member.userId, name: member.name, impressions: member.impressions, mbti: member.mbti ?? null, profile: member.profile ?? null, activePeriod: member.activePeriod ?? null, updatedAt: member.updatedAt, lastConsolidatedAt: member.lastConsolidatedAt })),
+    };
+  });
+  const memberAvatarCache = new Map();
+  const MEMBER_AVATAR_TTL_MS = 6 * 3600_000;
+  const MEMBER_AVATAR_CACHE_MAX = 128;
+  http.route('GET', '/api/member-avatar', async ({ query }) => {
+    const rawId = String(query?.qq ?? query?.userId ?? '').trim();
+    if (!/^\d{5,13}$/.test(rawId)) return { ok: true, found: false, dataUrl: '' };
+    const refresh = query?.refresh === '1' || query?.refresh === 'true';
+    const nowMs = Date.now();
+    if (!refresh) {
+      const cached = memberAvatarCache.get(rawId);
+      if (cached && nowMs - cached.ts < MEMBER_AVATAR_TTL_MS) {
+        memberAvatarCache.delete(rawId);
+        memberAvatarCache.set(rawId, cached);
+        return cached.value;
+      }
+    }
+    const fetchOpts = { maxBytes: 2 * 1024 * 1024, allowPrivate: false, fetchImpl: deps.fetchImpl ?? fetch, dnsLookup: deps.dnsLookup, browseLocked: false };
+    let dataUrl = '';
+    for (const size of [640, 100]) {
+      try {
+        const res = await downloadImageAsDataUrl(`https://q1.qlogo.cn/g?b=qq&nk=${rawId}&s=${size}`, fetchOpts);
+        if (res?.dataUrl && /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(res.dataUrl)) { dataUrl = res.dataUrl; break; }
+      } catch { /* try smaller size fallback */ }
+    }
+    const value = dataUrl ? { ok: true, found: true, dataUrl } : { ok: true, found: false, dataUrl: '' };
+    if (dataUrl) {
+      memberAvatarCache.set(rawId, { ts: nowMs, value });
+      while (memberAvatarCache.size > MEMBER_AVATAR_CACHE_MAX) {
+        const oldest = memberAvatarCache.keys().next().value;
+        memberAvatarCache.delete(oldest);
+      }
+    }
+    return value;
   });
   http.route('GET',/^\/api\/memory-files\/(?:(?<platform>tg)_)?(?<kind>group|private)_(?<id>\d+)\/members\/(?<uid>[^/]+)$/,({params})=>memberEditor.get(memoryKey(params.kind,params.id,params.platform),params.uid));
   http.route('PUT',/^\/api\/memory-files\/(?:(?<platform>tg)_)?(?<kind>group|private)_(?<id>\d+)\/members\/(?<uid>[^/]+)$/,({params,body,res})=>{

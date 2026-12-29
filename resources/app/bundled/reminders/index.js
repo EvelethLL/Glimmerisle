@@ -14,7 +14,7 @@ export function createReminderService(ctx) {
     stop() {
       if (!active) return;
       active = false;
-      runtime.stop();
+      try { runtime.stop(); } catch { /* ignore teardown error */ }
     },
   };
 }
@@ -24,5 +24,10 @@ export default {
     const service = createReminderService(ctx);
     ctx.registerCapability('reminders.service', service, { default: true, lifecycle: true });
     ctx.lifecycle.onStop(() => service.stop());
+    const sig = ctx.lifecycle?.signal;
+    if (sig) {
+      if (sig.aborted) service.stop();
+      else sig.addEventListener('abort', () => service.stop(), { once: true });
+    }
   },
 };

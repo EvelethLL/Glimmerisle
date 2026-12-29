@@ -21,9 +21,102 @@
 .member-cards details > summary > div { min-width: 0; flex: 1 1 auto; }
 .member-cards details > summary:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: -2px; }
 .member-impression-count { color: var(--muted); font-size: 11px; white-space: nowrap; }
-.member-cards h3 { margin-bottom: 6px; overflow-wrap: anywhere; }
+.member-cards h3 { margin-bottom: 0; overflow-wrap: anywhere; }
+.member-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 4px; }
 .member-cards small { color: var(--muted); font-family: var(--font-mono); }
-.member-cards ul { padding: 12px 0 12px 20px; min-height: 48px; border-top: 1px solid var(--line); margin: 14px 0; }
+
+/* 经典四阵营 MBTI 配色（亮色基准 + 暗色高对比覆盖） */
+:root {
+  --mbti-nt-fg: #6d28d9; --mbti-nt-bg: rgba(124, 58, 237, 0.11); --mbti-nt-line: rgba(124, 58, 237, 0.36);
+  --mbti-nf-fg: #047857; --mbti-nf-bg: rgba(5, 150, 105, 0.11);  --mbti-nf-line: rgba(5, 150, 105, 0.36);
+  --mbti-sj-fg: #1d4ed8; --mbti-sj-bg: rgba(37, 99, 235, 0.11);  --mbti-sj-line: rgba(37, 99, 235, 0.36);
+  --mbti-sp-fg: #b45309; --mbti-sp-bg: rgba(217, 119, 6, 0.12);  --mbti-sp-line: rgba(217, 119, 6, 0.38);
+}
+:root[data-theme="dark"] {
+  --mbti-nt-fg: #c4b5fd; --mbti-nt-bg: rgba(167, 139, 250, 0.18); --mbti-nt-line: rgba(167, 139, 250, 0.45);
+  --mbti-nf-fg: #6ee7b7; --mbti-nf-bg: rgba(52, 211, 153, 0.16);  --mbti-nf-line: rgba(52, 211, 153, 0.42);
+  --mbti-sj-fg: #93c5fd; --mbti-sj-bg: rgba(96, 165, 250, 0.18);  --mbti-sj-line: rgba(96, 165, 250, 0.45);
+  --mbti-sp-fg: #fcd34d; --mbti-sp-bg: rgba(251, 191, 36, 0.16);  --mbti-sp-line: rgba(251, 191, 36, 0.44);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --mbti-nt-fg: #c4b5fd; --mbti-nt-bg: rgba(167, 139, 250, 0.18); --mbti-nt-line: rgba(167, 139, 250, 0.45);
+    --mbti-nf-fg: #6ee7b7; --mbti-nf-bg: rgba(52, 211, 153, 0.16);  --mbti-nf-line: rgba(52, 211, 153, 0.42);
+    --mbti-sj-fg: #93c5fd; --mbti-sj-bg: rgba(96, 165, 250, 0.18);  --mbti-sj-line: rgba(96, 165, 250, 0.45);
+    --mbti-sp-fg: #fcd34d; --mbti-sp-bg: rgba(251, 191, 36, 0.16);  --mbti-sp-line: rgba(251, 191, 36, 0.44);
+  }
+}
+
+[data-mbti-group="nt"] { --mbti-fg: var(--mbti-nt-fg); --mbti-bg: var(--mbti-nt-bg); --mbti-line: var(--mbti-nt-line); }
+[data-mbti-group="nf"] { --mbti-fg: var(--mbti-nf-fg); --mbti-bg: var(--mbti-nf-bg); --mbti-line: var(--mbti-nf-line); }
+[data-mbti-group="sj"] { --mbti-fg: var(--mbti-sj-fg); --mbti-bg: var(--mbti-sj-bg); --mbti-line: var(--mbti-sj-line); }
+[data-mbti-group="sp"] { --mbti-fg: var(--mbti-sp-fg); --mbti-bg: var(--mbti-sp-bg); --mbti-line: var(--mbti-sp-line); }
+
+body[data-panel="memory"] .mbti-plate {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 2px 8px;
+  border: 1px solid var(--mbti-line, var(--line-strong));
+  border-radius: 6px;
+  background: var(--mbti-bg, var(--surface-2));
+  color: var(--mbti-fg, var(--text));
+  font: 700 11.5px/1.3 var(--font-mono);
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: none;
+  transition: transform var(--motion-fast, 120ms) var(--ease-out, ease), filter var(--motion-fast, 120ms) var(--ease-out, ease), box-shadow var(--motion-fast, 120ms) var(--ease-out, ease);
+}
+body[data-panel="memory"] .mbti-plate:hover {
+  background: var(--mbti-bg, var(--surface-2));
+  border-color: var(--mbti-fg, var(--accent));
+  filter: saturate(1.15);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--mbti-fg, var(--accent)) 22%, transparent);
+  transform: translateY(-1px);
+}
+body[data-panel="memory"] .mbti-plate:active { transform: translateY(0); }
+
+.mbti-reason-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  margin: 12px 0 4px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--mbti-fg, var(--accent));
+  border-radius: 0 8px 8px 0;
+  background: var(--mbti-bg, var(--surface-2));
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.65;
+  cursor: pointer;
+  transition: filter var(--motion-fast, 120ms) var(--ease-out, ease);
+}
+.mbti-reason-strip:hover { filter: saturate(1.12); }
+.mbti-reason-strip:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: 2px; }
+.mbti-reason-tag {
+  flex: 0 0 auto;
+  color: var(--mbti-fg, var(--accent));
+  font: 700 11.5px/1.4 var(--font-mono);
+  letter-spacing: 0.04em;
+}
+.mbti-reason-text { color: var(--text); overflow-wrap: anywhere; }
+
+/* 莫奈取色性格名片弹窗 */
+.mbti-profile-dialog { width: min(760px, calc(100vw - 28px)); }
+.mbti-dialog-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 12px; }
+.mbti-dialog-head h3 { margin: 0; }
+.mbti-palette-swatches { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+.mbti-palette-swatches i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(255,255,255,.75); box-shadow: 0 0 0 1px var(--line); }
+.mbti-card-preview-wrap { display: grid; place-items: center; padding: 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line-soft); overflow: auto; }
+.mbti-card-preview { display: block; width: 100%; max-width: 680px; height: auto; border-radius: 14px; box-shadow: var(--shadow-lift); }
+.mbti-card-feedback { min-height: 20px; margin: 10px 0 6px; font-size: 12.5px; }
+.mbti-card-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.mbti-hide-id-toggle { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); cursor: pointer; user-select: none; }
+.mbti-card-controls .actions { margin: 0; }
+
+.member-cards ul { padding: 12px 0 12px 20px; min-height: 48px; border-top: 1px solid var(--line); margin: 12px 0 14px; }
 .member-cards li { padding: 4px 0; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
 .member-cards .actions { border-top: 1px solid var(--line); padding-top: 12px; }
 .member-cards .actions button { padding: 5px 8px; font-size: 11px; }

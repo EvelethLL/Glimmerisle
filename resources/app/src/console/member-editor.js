@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {createMemberNoteController} from './member-notes.js';
+import {normalizeMbti,normalizeProfile} from '../kernel/memory.js';
 
 const UID=/^\d{1,19}$/;
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status,expose:true});};
@@ -8,8 +9,12 @@ const text=(value,max)=>String(value??'').trim().slice(0,max);
 const number=value=>Number.isFinite(Number(value))?Number(value):0;
 function snapshot(member){
   if(!member)return null;
+  const mbti=normalizeMbti(member.mbti);
+  const profile=normalizeProfile(member.profile);
   return{userId:String(member.userId??''),name:String(member.name??''),
     impressions:(member.impressions??[]).map(item=>({content:String(item?.content??item??''),createdAt:number(item?.createdAt)})),
+    ...(mbti?{mbti}:{}),
+    ...(profile?{profile}:{}),
     updatedAt:number(member.updatedAt),lastConsolidatedAt:number(member.lastConsolidatedAt)};
 }
 const version=member=>createHash('sha256').update(JSON.stringify(snapshot(member))).digest('hex');
@@ -31,7 +36,7 @@ export function createMemberEditorController({memory,config,memberNotes,publish=
   }
   function put(chatKey,uid,body){
     validate(chatKey,uid);
-    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['name','impressions','note','expected','parts'].includes(key)))fail('成员编辑参数无效');
+    if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>!['name','impressions','mbti','profile','note','expected','parts'].includes(key)))fail('成员编辑参数无效');
     const fenced=own(body,'expected');
     if(fenced){
       const expected=body.expected;
@@ -49,6 +54,54 @@ export function createMemberEditorController({memory,config,memberNotes,publish=
     if(fenced&&body.expected.note!==beforeNote)fail('备注已被其他操作更新；输入已保留，请重新打开核对后保存。',409);
     const before=get(chatKey,uid);
     if(fenced&&body.expected.memberVersion!==before.memberVersion)fail('成员印象已被其他操作更新；输入已保留，请重新打开核对后保存。',409);
+    if(own(body,'mbti')){
+      const raw=body.mbti;
+      if(raw===null||raw===''){
+        memberDraft.mbti=null;
+      }else if(raw&&typeof raw==='object'&&!Array.isArray(raw)){
+        const rawType=String(raw.type??'').trim().toUpperCase();
+        if(!rawType){
+          memberDraft.mbti=null;
+        }else{
+          const rawReason=String(raw.reason??'').trim();
+          if(rawReason.length>80)fail('MBTI 依据需为不超过80字的字符串');
+          const normalized=normalizeMbti({type:rawType,reason:rawReason,source:'manual'},Date.now());
+          if(!normalized)fail('MBTI 类型无效，请选择有效的 16 型代码或留空');
+          const prevMbti=normalizeMbti(before.member?.mbti);
+          if(prevMbti&&prevMbti.type===normalized.type&&prevMbti.reason===normalized.reason){
+            memberDraft.mbti=prevMbti;
+          }else{
+            memberDraft.mbti=normalized;
+          }
+        }
+      }else{
+        fail('MBTI 参数格式无效');
+      }
+    }
+    if(own(body,'profile')){
+      const raw=body.profile;
+      if(raw===null||raw===''){
+        memberDraft.profile=null;
+      }else if(raw&&typeof raw==='object'&&!Array.isArray(raw)){
+        const career=String(raw.career??'').trim();
+        const chatGuide=String(raw.chatGuide??'').trim();
+        if(career.length>24)fail('适配方向需为不超过24字的字符串');
+        if(chatGuide.length>60)fail('相处指南需为不超过60字的字符串');
+        if(!career&&!chatGuide){
+          memberDraft.profile=null;
+        }else{
+          const normalized=normalizeProfile({career,chatGuide,source:'manual'},Date.now());
+          const prevProfile=normalizeProfile(before.member?.profile);
+          if(prevProfile&&(prevProfile.career??'')===(normalized.career??'')&&(prevProfile.chatGuide??'')===(normalized.chatGuide??'')){
+            memberDraft.profile=prevProfile;
+          }else{
+            memberDraft.profile=normalized;
+          }
+        }
+      }else{
+        fail('适配方向与相处指南参数格式无效');
+      }
+    }
     const steps={member:{state:'unchanged'},note:{state:'unchanged'}};
     let member=before.member,memberVersion=before.memberVersion,note=before.note,saved=0;
     const result=(status,ok,error='')=>({status,body:{ok,partial:!ok&&saved>0,member,memberVersion,note,steps,

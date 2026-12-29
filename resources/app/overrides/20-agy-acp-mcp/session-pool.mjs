@@ -6,6 +6,12 @@ export function createSessionPool({ config, workspaceDir, log = console, spawnFa
   const waiters = [];
   let closing = false;
   let crossWakeupReuses = 0;
+  let activeMaxConcurrentSessions = Math.max(1, Number(config.maxConcurrentSessions) || 1);
+
+  function effectiveMaxConcurrent(spec) {
+    const n = Number(spec?.maxConcurrentSessions ?? config.maxConcurrentSessions);
+    return Number.isInteger(n) && n >= 1 ? Math.min(16, n) : Math.max(1, Number(config.maxConcurrentSessions) || 1);
+  }
 
   const reaperTimer = setInterval(() => {
     void reapIdleWorkers();
@@ -25,6 +31,7 @@ export function createSessionPool({ config, workspaceDir, log = console, spawnFa
       binaryPath: bin.path,
       binaryReason: bin.reason || '',
       args,
+      maxConcurrentSessions: config.maxConcurrentSessions,
       maxWakeupsPerSession: config.maxWakeupsPerSession,
       maxSessionContextTokens: config.maxSessionContextTokens,
       turnTimeoutMs: config.turnTimeoutMs,
@@ -70,6 +77,8 @@ export function createSessionPool({ config, workspaceDir, log = console, spawnFa
     while (waiters.length > 0 && !closing) {
       const next = waiters[0];
       const spec = next.providerSpec || defaultSpec();
+      const maxConcurrent = effectiveMaxConcurrent(spec);
+      activeMaxConcurrentSessions = maxConcurrent;
       const idle = [...workers].find((w) => !w.busy && w.alive);
       if (idle && (!idle.providerSignature || idle.providerSignature === spec.signature)) {
         waiters.shift();
@@ -78,7 +87,7 @@ export function createSessionPool({ config, workspaceDir, log = console, spawnFa
         next.resolve(idle);
         continue;
       }
-      if (workers.size < config.maxConcurrentSessions) {
+      if (workers.size < maxConcurrent) {
         waiters.shift();
         next.clear();
         try {
@@ -140,6 +149,8 @@ export function createSessionPool({ config, workspaceDir, log = console, spawnFa
     if (signal?.aborted) throw signal.reason ?? Object.assign(new Error('请求已中止'), { __aborted: true });
 
     const spec = providerSpec || defaultSpec();
+    const maxConcurrent = effectiveMaxConcurrent(spec);
+    activeMaxConcurrentSessions = maxConcurrent;
 
     for (const w of [...workers]) {
       if (!w.busy && !w.alive) {
@@ -159,7 +170,7 @@ export function createSessionPool({ config, workspaceDir, log = console, spawnFa
       }
     }
 
-    if (workers.size < config.maxConcurrentSessions) {
+    if (workers.size < maxConcurrent) {
       const created = createWorker(spec);
       created.busy = true;
       return { worker: created, reused: false };
@@ -225,7 +236,7 @@ export function createSessionPool({ config, workspaceDir, log = console, spawnFa
   function status() {
     return {
       workerCount: workers.size,
-      maxConcurrentSessions: config.maxConcurrentSessions,
+      maxConcurrentSessions: activeMaxConcurrentSessions,
       queuedWaiters: waiters.length,
       crossWakeupReuses,
       workers: [...workers].map((w) => ({

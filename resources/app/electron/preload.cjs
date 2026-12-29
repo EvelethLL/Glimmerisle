@@ -18,4 +18,5 @@ contextBridge.exposeInMainWorld('glimmerisleShell', Object.freeze({
   },
   refocus: () => ipcRenderer.send('app-refocus'),
   openDevTools: () => ipcRenderer.send('glimmerisle:open-devtools'),
+  writeClipboardImage: dataUrl => ipcRenderer.invoke('glimmerisle:clipboard-write-image', dataUrl),
 }));

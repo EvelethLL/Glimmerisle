@@ -27,7 +27,7 @@
 //   llm.client 生成一条直写她的档案；错过的那天第二天开机补一条（最多一天）。
 
 const SKILL_ID = 'memory-book';
-const BUILD_TAG = 'v2.4.0'; // 必须与 plugin.json 的 version 同步（宿主 ctx 不暴露自身版本，只能手写）
+const BUILD_TAG = 'v2.5.0'; // 必须与 skill.json 的 version 同步（宿主 ctx 不暴露自身版本，只能手写）
 const LOG_TAG = '记忆簿';
 const SELF_CHAT = '*self*';   // 她自己的日记档（不分群：她的生活是同一条命）
 const SELF_ID = 'self';
@@ -50,6 +50,8 @@ const DEFAULTS = {
   diaryCatchUp: true,
   diaryMaxChars: 160,
   diaryPersonaHint: '',
+  diaryChatDigestEnabled: true,
+  diaryChatMaxPairs: 10,
   questionExpireDays: 7,
   starDecayEnabled: true,
   starDecayRecentDays: 10,
@@ -1397,8 +1399,262 @@ function diaryOn(dayKey) {
   return hit.length ? hit[hit.length - 1] : null;
 }
 
-/** 日记素材：当天记下的事 + 前几天自己的日记 + ★精华（全部来自本地库）。 */
-function diaryMaterial(dayKey) {
+// ── 每日日记：当天真实对话片段抽样（v2.5.0，群聊优先、私聊最多 2 组）────
+
+const DIARY_CHAT_MAX_CHARS = 900;
+const DIARY_CHAT_PRIVATE_CAP = 2;
+const DIARY_CHAT_SCAN_CHATS = 16;
+const DIARY_CHAT_RECENT_LIMIT = 2000;
+const DIARY_CHAT_TRIGGER_WINDOW_MS = 10 * 60 * 1000;
+const DIARY_CHAT_PAIR_TEXT_MAX = 58;
+const DIARY_LOW_SIGNAL_RE = /^(?:嗯+|哦+|啊+|好吧?|行吧?|草+|哈+|嘿+|呜+|6+|ok+|收到|是的|没错|确实|真的吗|好的)$/i;
+
+function meaningfulTextOf(raw) {
+  return String(raw ?? '')
+    .replace(/\[(?:图片|动画表情|表情|语音|视频|文件|转发消息|合并转发|戳一戳)\]/g, ' ')
+    .replace(/\[CQ:[^\]]+\]/gi, ' ')
+    .replace(/@\d+@\S+/g, ' ')
+    .replace(/@[^\s@]{1,24}/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isLowSignalChatText(raw) {
+  const core = meaningfulTextOf(raw);
+  if (core.length < 3) return true;
+  const stripped = core.replace(/[\s~～!！?？。.,，、…()（）wW]+/g, '');
+  if (stripped.length < 2 || DIARY_LOW_SIGNAL_RE.test(stripped)) return true;
+  return false;
+}
+
+function timeSlotOf(ts) {
+  const h = new Date(Number(ts) || 0).getHours();
+  if (h < 12) return 0;
+  if (h < 18) return 1;
+  return 2;
+}
+
+function extractDayPairsFromMessages(chatKey, msgs, dayStart, dayEnd) {
+  if (!Array.isArray(msgs) || !msgs.length) return [];
+  const isPrivate = /^(?:[a-z][a-z0-9_-]*:)?private:/i.test(String(chatKey || ''));
+  const dayMsgs = msgs.filter((m) => {
+    if (!m || m.recalled === true || m.isPoke === true) return false;
+    const ts = Number(m.ts) || 0;
+    return ts >= dayStart && ts < dayEnd;
+  });
+  if (!dayMsgs.length) return [];
+
+  const pairs = [];
+  const seenTriggers = new Set();
+
+  for (let i = 0; i < dayMsgs.length; i += 1) {
+    const m = dayMsgs[i];
+    if (m.self !== true) continue;
+    if (isLowSignalChatText(m.text)) continue;
+
+    let trigger = null;
+    if (m.reply?.mid != null) {
+      const targetMid = String(m.reply.mid);
+      const hit = dayMsgs.find((x) => x && x.mid != null && String(x.mid) === targetMid && x.self !== true && x.recalled !== true);
+      if (hit) trigger = hit;
+    }
+    if (!trigger) {
+      const mTs = Number(m.ts) || 0;
+      let fallback = null;
+      let fallbackRich = null;
+      for (let j = i - 1; j >= 0 && i - j <= 8; j -= 1) {
+        const x = dayMsgs[j];
+        if (!x || x.self === true) continue;
+        const gap = mTs - (Number(x.ts) || 0);
+        if (gap < 0) continue;
+        if (gap > DIARY_CHAT_TRIGGER_WINDOW_MS) break;
+        if (isPrivate) {
+          trigger = x;
+          break;
+        }
+        if (x.atMe === true || x.reply?.toSelf === true) {
+          trigger = x;
+          break;
+        }
+        if (!fallback) fallback = x;
+        if (!fallbackRich && !isLowSignalChatText(x.text)) fallbackRich = x;
+      }
+      if (!trigger && !isPrivate) {
+        trigger = fallbackRich || fallback;
+      }
+    }
+    if (!trigger) continue;
+
+    const trigKey = trigger.id != null ? `id:${trigger.id}` : (trigger.mid != null ? `mid:${trigger.mid}` : `ts:${trigger.ts}`);
+    if (seenTriggers.has(trigKey)) continue;
+    if (isLowSignalChatText(trigger.text) && meaningfulTextOf(m.text).length < 8) continue;
+    seenTriggers.add(trigKey);
+
+    const triggerText = clip(String(trigger.text || '').replace(/@\d+@\S+\s*/g, ''), DIARY_CHAT_PAIR_TEXT_MAX) || '（非文字消息）';
+    const replyText = clip(String(m.text || ''), DIARY_CHAT_PAIR_TEXT_MAX);
+    const len = meaningfulTextOf(trigger.text).length + meaningfulTextOf(m.text).length;
+    let score = Math.min(10, Math.floor(len / 12));
+    if (trigger.atMe === true || trigger.reply?.toSelf === true) score += 3;
+    if (!isLowSignalChatText(trigger.text)) score += 2;
+
+    pairs.push({
+      chatKey: String(chatKey || ''),
+      isPrivate,
+      ts: Number(m.ts) || 0,
+      slot: timeSlotOf(Number(m.ts) || 0),
+      who: cleanName(trigger.senderName) || '对方',
+      triggerText,
+      replyText,
+      score,
+    });
+  }
+  return pairs;
+}
+
+function pickSpreadFromList(pairs, limit) {
+  if (!Array.isArray(pairs) || !pairs.length || limit <= 0) return [];
+  const chosen = [];
+  const used = new Set();
+
+  // Pass 1: one highest-scoring pair per time slot (morning / afternoon / evening)
+  for (const slot of [0, 1, 2]) {
+    if (chosen.length >= limit) break;
+    const inSlot = pairs
+      .filter((p) => !used.has(p) && p.slot === slot)
+      .sort((a, b) => (b.score - a.score) || (b.ts - a.ts));
+    if (inSlot.length) {
+      chosen.push(inSlot[0]);
+      used.add(inSlot[0]);
+    }
+  }
+
+  // Pass 2: prefer pairs >= 15 min apart, then fill any remaining slots
+  const rest = pairs
+    .filter((p) => !used.has(p))
+    .sort((a, b) => (b.score - a.score) || (b.ts - a.ts));
+  const MIN_GAP_MS = 15 * 60 * 1000;
+  for (const p of rest) {
+    if (chosen.length >= limit) break;
+    if (chosen.every((c) => Math.abs(c.ts - p.ts) >= MIN_GAP_MS)) {
+      chosen.push(p);
+      used.add(p);
+    }
+  }
+  for (const p of rest) {
+    if (chosen.length >= limit) break;
+    if (!used.has(p)) {
+      chosen.push(p);
+      used.add(p);
+    }
+  }
+  return chosen;
+}
+
+function selectBalancedDiaryPairs(allPairs, maxPairs = 10) {
+  if (!Array.isArray(allPairs) || !allPairs.length || maxPairs <= 0) return [];
+  const privatePairs = allPairs.filter((p) => p && p.isPrivate);
+  const groupPairs = allPairs.filter((p) => p && !p.isPrivate);
+
+  const privateQuota = Math.min(DIARY_CHAT_PRIVATE_CAP, maxPairs);
+  const chosenPrivate = pickSpreadFromList(privatePairs, privateQuota);
+  const groupQuota = Math.max(0, maxPairs - chosenPrivate.length);
+
+  const byChat = new Map();
+  for (const p of groupPairs) {
+    const key = String(p.chatKey || '');
+    if (!byChat.has(key)) byChat.set(key, []);
+    byChat.get(key).push(p);
+  }
+  const orderedGroups = [...byChat.values()]
+    .map((list) => pickSpreadFromList(list, list.length))
+    .filter((list) => list.length > 0)
+    .sort((a, b) => (b.length - a.length) || ((b[0]?.score || 0) - (a[0]?.score || 0)));
+
+  const chosenGroups = [];
+  let round = 0;
+  while (chosenGroups.length < groupQuota) {
+    let pickedAny = false;
+    for (const list of orderedGroups) {
+      if (chosenGroups.length >= groupQuota) break;
+      if (round < list.length) {
+        chosenGroups.push(list[round]);
+        pickedAny = true;
+      }
+    }
+    if (!pickedAny) break;
+    round += 1;
+  }
+
+  return [...chosenPrivate, ...chosenGroups].sort((a, b) => a.ts - b.ts);
+}
+
+function formatDiaryChatExcerpts(pairs, maxChars = DIARY_CHAT_MAX_CHARS) {
+  if (!Array.isArray(pairs) || !pairs.length) return { lines: [], text: '', count: 0 };
+  const lines = [];
+  let used = 0;
+  for (const p of pairs) {
+    const d = new Date(Number(p.ts) || 0);
+    const hhmm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    const tag = p.isPrivate ? '私聊' : shortChat(p.chatKey);
+    const line = `- ${hhmm} [${tag}] ${p.who}：「${p.triggerText}」→ 你回：「${p.replyText}」`;
+    const nextLen = used + (lines.length ? 1 : 0) + line.length;
+    if (lines.length > 0 && nextLen > maxChars) break;
+    lines.push(line);
+    used = nextLen;
+  }
+  return { lines, text: lines.join('\n'), count: lines.length };
+}
+
+async function collectDiaryChatExcerpts(dayKey, s = settings()) {
+  if (s.diaryChatDigestEnabled === false) return { lines: [], chatCount: 0, pairCount: 0 };
+  const maxPairs = clampNum(s.diaryChatMaxPairs, 10, 0, 20);
+  if (maxPairs <= 0) return { lines: [], chatCount: 0, pairCount: 0 };
+
+  let store = null;
+  try {
+    if (!ctxRef?.hasCapability?.('data.messages')) return { lines: [], chatCount: 0, pairCount: 0 };
+    store = ctxRef.capability('data.messages');
+  } catch { return { lines: [], chatCount: 0, pairCount: 0 }; }
+  if (!store || typeof store.listChats !== 'function' || typeof store.recent !== 'function') {
+    return { lines: [], chatCount: 0, pairCount: 0 };
+  }
+
+  const dayStart = startOfDayKey(dayKey);
+  const dayEnd = dayStart + 86400000;
+  let listed = [];
+  try {
+    const res = await store.listChats();
+    if (Array.isArray(res)) listed = res;
+  } catch { return { lines: [], chatCount: 0, pairCount: 0 }; }
+
+  const candidates = listed
+    .filter((c) => c && typeof c.chatKey === 'string' && c.chatKey !== SELF_CHAT
+      && /^(?:[a-z][a-z0-9_-]*:)?(?:group|private):/i.test(c.chatKey)
+      && Number(c.lastActive || 0) >= dayStart)
+    .sort((a, b) => (Number(b.lastActive) || 0) - (Number(a.lastActive) || 0))
+    .slice(0, DIARY_CHAT_SCAN_CHATS);
+
+  const allPairs = [];
+  let chatCount = 0;
+  for (const c of candidates) {
+    let msgs = [];
+    try {
+      const res = await store.recent(c.chatKey, DIARY_CHAT_RECENT_LIMIT);
+      if (Array.isArray(res)) msgs = res;
+    } catch { continue; }
+    const pairs = extractDayPairsFromMessages(c.chatKey, msgs, dayStart, dayEnd);
+    if (pairs.length) {
+      chatCount += 1;
+      allPairs.push(...pairs);
+    }
+  }
+  const selected = selectBalancedDiaryPairs(allPairs, maxPairs);
+  const formatted = formatDiaryChatExcerpts(selected, DIARY_CHAT_MAX_CHARS);
+  return { lines: formatted.lines, chatCount, pairCount: formatted.count };
+}
+
+/** 日记素材：当天记下的事 + 当天真实对话片段（群聊优先）+ 前几天自己的日记 + ★精华。 */
+function diaryMaterial(dayKey, chatExcerpts = null) {
   const d = loadDb();
   const dayTs = startOfDayKey(dayKey);
   const dayEnd = dayTs + 86400000;
@@ -1420,7 +1676,12 @@ function diaryMaterial(dayKey) {
     for (const x of today.slice(-8)) {
       lines.push(`- ${new Date(x.ts).toTimeString().slice(0, 5)} ${x.who}：${clip(x.text, 90)}`);
     }
-  } else {
+  }
+  if (chatExcerpts?.lines?.length) {
+    lines.push(`【今天聊过天的零星片段（共参与 ${chatExcerpts.chatCount || 1} 个会话，抽样 ${chatExcerpts.lines.length} 组）】`);
+    lines.push(...chatExcerpts.lines);
+  }
+  if (!today.length && !(chatExcerpts?.lines?.length)) {
     lines.push('【今天记下的事】今天没记下什么特别的事。');
   }
 
@@ -1458,6 +1719,7 @@ function diaryPrompt(dayKey, material) {
     ...material.lines,
     '',
     '写一条今天的日记：1~3 句，只写你心里的事——感受、念头、想说又没说的话。',
+    '如果上面有【今天聊过天的零星片段】，它们只是从全天抽出来的几个瞬间；挑 1~2 个真正触动你或留在心里的小点写就行，千万别写成流水账或逐条汇报。',
     '不要写作息流水（几点起床、吃了什么），那些另有记录；不要编造没发生的事；今天如果很平淡，就写此刻的安静、发呆或想念。',
     '直接写日记正文：不要标题、不要日期、不要引号、不要分点。'
   ].join('\n');
@@ -1500,7 +1762,11 @@ async function writeDiary(dayKey, { reason = 'daily' } = {}) {
   diaryBusy = true;
   lastDiaryError = null;
   try {
-    const material = diaryMaterial(dayKey);
+    let chatExcerpts = null;
+    try {
+      chatExcerpts = await collectDiaryChatExcerpts(dayKey, s);
+    } catch { chatExcerpts = null; }
+    const material = diaryMaterial(dayKey, chatExcerpts);
     let raw = '';
     try {
       raw = await callDiaryLLM(diaryPrompt(dayKey, material));
@@ -2017,6 +2283,13 @@ export const internals = {
   DIARY_CATCHUP_MAX_TRIES,
   DIARY_CATCHUP_COOLDOWN_MS,
   diaryPrompt,
+  diaryMaterial,
+  meaningfulTextOf,
+  isLowSignalChatText,
+  extractDayPairsFromMessages,
+  selectBalancedDiaryPairs,
+  formatDiaryChatExcerpts,
+  collectDiaryChatExcerpts,
   isPermanentDiaryError,
   diaryRetryDelayMs,
   writeDiary,

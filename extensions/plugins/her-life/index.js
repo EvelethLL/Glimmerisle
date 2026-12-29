@@ -43,7 +43,7 @@ import {
   weatherSignature,
 } from './lib/qweather.js';
 
-const BUILD_TAG = 'v2.6.4'; // 必须与 plugin.json 的 version 同步（宿主 ctx 不暴露自身版本，只能手写）   // 2026-12-02：天气/城市按需破冷却注入 + 工具摘要补全
+const BUILD_TAG = 'v2.6.5'; // 必须与 plugin.json 的 version 同步（宿主 ctx 不暴露自身版本，只能手写）   // 2026-12-25：精准群聊互动检测（QQ+TG）+ 睡醒重置冷场计时 + 修复 awaiting/晚安出门误判
 const LOG_TAG = '她的生活';
 const BJ_OFFSET_MS = 8 * 3600 * 1000;
 const AMBIENT_CHAT_KEEP = 30;
@@ -112,7 +112,9 @@ export const DEFAULTS = {
   weatherRefreshMinutes: 150,     // 后台刷新间隔（分钟）
   chatAmbientEnabled: true,       // 主聊天方案 B 低频背景备忘
   chatAmbientCooldownHours: 4,    // 主聊天同会话冷却（小时）
-  privateLifeInjectEnabled: true  // 私聊末尾轻带此刻独处状态
+  privateLifeInjectEnabled: true, // 私聊末尾轻带此刻独处状态
+  countGroupInteraction: true,    // 群里 @ 或引用回复她算交流（重置冷场计时与解除未回暂停）
+  resetIdleOnWake: true           // 睡醒后从醒来时刻重新计算冷场时长
 };
 
 const OUT_PLAN_TOKENS = 2800;     // 生成一天生活的输出上限（条数多了要给足，否则 JSON 被截断会白跑）
@@ -205,6 +207,18 @@ function agoLabel(ts, now = Date.now()) {
   const h = Math.floor(min / 60);
   if (h < 24) return `${h} 小时前`;
   return `${Math.floor(h / 24)} 天前`;
+}
+
+/** 给人看的时长（不带「前」字）。 */
+function durationLabel(ms) {
+  const d = Number(ms);
+  if (!Number.isFinite(d) || d < 0) return '';
+  const min = Math.floor(d / 60000);
+  if (min < 2) return '刚一会儿';
+  if (min < 60) return `${min} 分钟`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} 小时`;
+  return `${Math.floor(h / 24)} 天`;
 }
 
 /** 解析 "8-30" / "8~30" / "20" → {min,max} 分钟。 */
@@ -318,7 +332,9 @@ function readSoulmateCert() {
 }
 
 function readLinkedTgIds(qqIds) {
+  if (typeof internals.linkedTgIdsOverride === 'function') return internals.linkedTgIdsOverride(qqIds);
   try {
+    if (!ctxRef?.storage?.dir) return [];
     const dataDir = path.resolve(ctxRef.storage.dir, '..', '..');
     const cfgPath = path.join(dataDir, 'config.json');
     if (!fs.existsSync(cfgPath)) return [];
@@ -332,6 +348,51 @@ function readLinkedTgIds(qqIds) {
     }
     return out;
   } catch { return []; }
+}
+
+function isGroupChat(chatKey) {
+  return /^(?:[a-z][a-z0-9_-]*:)?group:/i.test(String(chatKey || '').trim());
+}
+
+function ownerPrivateChatKeys() {
+  const base = ownerIds();
+  if (!base.length) return [];
+  const linked = readLinkedTgIds(base);
+  return [...new Set([...base.map((id) => `private:${id}`), ...linked.map((id) => `tg:private:${id}`)])];
+}
+
+function isOwnerPrivateChat(chatKey) {
+  const key = String(chatKey || '').trim();
+  return Boolean(key) && ownerPrivateChatKeys().includes(key);
+}
+
+function isGroupDirectToBotSync(entry, msgs = null) {
+  if (!entry || entry.self === true || entry.senderId === 'self' || entry.recalled === true || entry.isPoke === true) {
+    return false;
+  }
+  if (entry.atMe === true || entry.reply?.toSelf === true) return true;
+  if (entry.reply && entry.reply.mid != null && entry.reply.toSelf !== false && Array.isArray(msgs)) {
+    const targetMid = String(entry.reply.mid);
+    const src = msgs.find((x) => x && x.mid != null && String(x.mid) === targetMid);
+    if (src) return Boolean(src.self === true && !src.recalled);
+  }
+  return false;
+}
+
+async function isGroupDirectToBot(entry, msgs, store, chatKey) {
+  if (isGroupDirectToBotSync(entry, msgs)) return true;
+  if (
+    entry && entry.self !== true && entry.senderId !== 'self'
+    && entry.recalled !== true && entry.isPoke !== true
+    && entry.reply && entry.reply.mid != null && entry.reply.toSelf !== false
+    && typeof store?.findByMid === 'function'
+  ) {
+    try {
+      const src = await store.findByMid(chatKey, entry.reply.mid);
+      return Boolean(src && src.self === true && !src.recalled);
+    } catch { return false; }
+  }
+  return false;
 }
 
 /** 主动对象 = 设置里填的主人 QQ，或（联动开启时）伴侣认证记录。都没有就绝不瞎猜一个人去发。 */
@@ -361,12 +422,15 @@ const emptyState = () => ({
   inner: { thought: '', at: 0, history: [] },   // 她自己琢磨的事（不发送）
   lifeLog: [],                // 往天的生活一句话留档
   departure: null,            // { at, intent, phrase, nextMuseAt, shares }
-  friend: { name: '', lastIncomingAt: 0, lastIncomingText: '', lastSeenUserAt: 0 },
+  friend: {
+    name: '', lastIncomingAt: 0, lastIncomingText: '', lastSeenUserAt: 0,
+    lastGroupInteractAt: 0, lastGroupChatKey: '', lastGroupText: '', lastInteractSource: ''
+  },
   // 睡眠状态机：asleep 睡着中；awakeUntil>now 表示"半夜醒着的窗口内"；
-  // wokeCount 记今晚醒了几次（跨夜重置）；goodnightAt 是互道晚安的时刻。
+  // wokeCount 记今晚醒了几次（跨夜重置）；goodnightAt 是互道晚安的时刻；lastWakeAt 是自然醒来时刻。
   sleep: {
     asleep: false, since: 0, wakeAt: 0, awakeUntil: 0,
-    wokeCount: 0, nightKey: '', goodnightAt: 0, lastWokeAt: 0, lastMidWakeCheckAt: 0,
+    wokeCount: 0, nightKey: '', goodnightAt: 0, lastWokeAt: 0, lastWakeAt: 0, lastMidWakeCheckAt: 0,
     willMidWake: false, midWakeAt: 0
   },
   sent: { dayKey: '', dayCount: 0, lastSentAt: 0, lastText: '', lastProactiveAt: 0, awaiting: false },
@@ -394,6 +458,7 @@ function readState() {
       data = { ...emptyState(), ...j };
       data.inner = { ...emptyState().inner, ...(j.inner || {}) };
       data.friend = { ...emptyState().friend, ...(j.friend || {}) };
+      data.sleep = { ...emptyState().sleep, ...(j.sleep || {}) };
       data.sent = { ...emptyState().sent, ...(j.sent || {}) };
       data.weatherMeta = { ...emptyState().weatherMeta, ...(j.weatherMeta && typeof j.weatherMeta === 'object' ? j.weatherMeta : {}) };
       data.planRetry = { ...emptyState().planRetry, ...(j.planRetry && typeof j.planRetry === 'object' ? j.planRetry : {}) };
@@ -434,32 +499,91 @@ async function recentMessages(chatKey, limit = 20) {
 }
 
 /**
- * 同步"她的近况"：她最后说的话、她还没回我、她多久没找我、她出没出门。
- * 0.4 的群聊 @ 扫描改为靠 before-context 钩子对主人出现的任何会话记账（覆盖更全）。
+ * 同步"她的近况"：扫主人 QQ 私聊 + 绑定 TG 私聊，并在开启 countGroupInteraction 时兜底扫描
+ * QQ 群 / TG 群里主人明确 @ 或引用回复她的记录，防止钩子漏记。
  */
 async function refreshFriend(state, s, now) {
-  const chatKey = ownerChatKey();
-  if (!chatKey) return;
-  const msgs = await recentMessages(chatKey, 20);
-  const lastIn = [...msgs].reverse().find((m) => m && m.self !== true && m.senderId !== 'self');
-  if (lastIn) {
+  const ids = allOwnerIds();
+  if (!ids.length) return;
+  let store = null;
+  try {
+    if (ctxRef?.hasCapability?.('data.messages')) store = ctxRef.capability('data.messages');
+  } catch { store = null; }
+  if (!store) return;
+
+  // 1) 主人私聊（QQ + 已绑定 TG）
+  const privateKeys = ownerPrivateChatKeys();
+  for (const chatKey of privateKeys) {
+    const msgs = await recentMessages(chatKey, 20);
+    const lastIn = [...msgs].reverse().find((m) => {
+      if (!m || m.self === true || m.senderId === 'self' || m.recalled === true || m.isPoke === true) return false;
+      const sid = String(m.senderId ?? '').replace(/[^0-9]/g, '');
+      return Boolean(sid) && ids.includes(sid);
+    });
+    if (!lastIn) continue;
     const ts = Number(lastIn.ts) || 0;
+    if (!ts) continue;
     if (ts > Number(state.friend.lastIncomingAt || 0)) {
       state.friend.lastIncomingAt = ts;
       state.friend.lastIncomingText = cap(String(lastIn.text || ''), 200);
       state.friend.name = String(lastIn.senderName || state.friend.name || '').trim() || state.friend.name;
     }
     if (ts > Number(state.friend.lastSeenUserAt || 0)) state.friend.lastSeenUserAt = ts;
-    // 她说话了 → 出门由头结束、等待回复结束
-    if (state.departure && ts >= Number(state.departure.at || 0)) endDeparture(state, ts);
-    if (state.sent?.awaiting) state.sent.awaiting = false;
-    // 兜底补一次"我要出门了"（钩子已覆盖常态，这里只处理会话没被唤醒的间隙）
-    if (s.departureEnabled !== false) {
+    if (ts >= Number(state.friend.lastGroupInteractAt || 0)) state.friend.lastInteractSource = 'private';
+    // 她说话了 → 严格晚于出门/上次主动时刻才结束出门由头与等待回复
+    if (state.departure && ts > Number(state.departure.at || 0)) endDeparture(state, ts);
+    if (state.sent?.awaiting && ts > Number(state.sent?.lastProactiveAt || 0)) state.sent.awaiting = false;
+    // 兜底补一次"我要出门了"（排除晚安与入睡前的旧消息）
+    if (s.departureEnabled !== false && !(s.sleepEnabled !== false && matchGoodnight(lastIn.text, ts, s))) {
       const dep = matchDeparture(lastIn.text);
       const depAge = now - ts;
-      if (dep && (!state.departure || ts > Number(state.departure.at || 0)) && depAge < 2 * 3600 * 1000) {
+      if (
+        dep
+        && (!state.departure || ts > Number(state.departure.at || 0))
+        && depAge < 2 * 3600 * 1000
+        && ts > Number(state.sleep?.since || 0)
+      ) {
         const { min, max } = parseRange(s.departureDelayRange, 8, 30, 1, 24 * 60);
         state.departure = { at: ts, intent: dep.intent, phrase: dep.phrase, nextMuseAt: now + rand(min, max) * 60000, shares: 0 };
+      }
+    }
+  }
+
+  // 2) 群聊兜底扫描（QQ 群 + TG 群，仅认主人 @ 或引用回复机器人自己）
+  if (s.countGroupInteraction !== false && typeof store.listChats === 'function') {
+    let chats = [];
+    try {
+      const listed = await store.listChats();
+      if (Array.isArray(listed)) chats = listed;
+    } catch { chats = []; }
+    const activeGroups = chats
+      .filter((c) => isGroupChat(c?.chatKey) && Number(c?.lastActive || 0) > Number(state.friend.lastSeenUserAt || 0))
+      .sort((a, b) => (Number(b?.lastActive) || 0) - (Number(a?.lastActive) || 0))
+      .slice(0, 20);
+    for (const chat of activeGroups) {
+      const chatKey = String(chat.chatKey || '').trim();
+      const msgs = await recentMessages(chatKey, 40);
+      for (let i = msgs.length - 1; i >= 0; i -= 1) {
+        const m = msgs[i];
+        if (!m) continue;
+        const ts = Number(m.ts) || 0;
+        if (ts > 0 && ts <= Number(state.friend.lastSeenUserAt || 0)) break;
+        if (!ts) continue;
+        if (m.self === true || m.senderId === 'self' || m.recalled === true || m.isPoke === true) continue;
+        const sid = String(m.senderId ?? '').replace(/[^0-9]/g, '');
+        if (!sid || !ids.includes(sid)) continue;
+        if (!(await isGroupDirectToBot(m, msgs, store, chatKey))) continue;
+        state.friend.lastSeenUserAt = ts;
+        if (ts > Number(state.friend.lastGroupInteractAt || 0)) {
+          state.friend.lastGroupInteractAt = ts;
+          state.friend.lastGroupChatKey = chatKey;
+          state.friend.lastGroupText = cap(String(m.text || ''), 120);
+          state.friend.lastInteractSource = 'group';
+        }
+        if (m.senderName && !state.friend.name) state.friend.name = String(m.senderName).trim();
+        if (state.departure && ts > Number(state.departure.at || 0)) endDeparture(state, ts);
+        if (state.sent?.awaiting && ts > Number(state.sent?.lastProactiveAt || 0)) state.sent.awaiting = false;
+        break;
       }
     }
   }
@@ -584,6 +708,7 @@ function tickSleep(state, s, now = Date.now()) {
         z.wokeCount = 0;
         z.willMidWake = false;
         z.midWakeAt = 0;
+        z.lastWakeAt = now;
         log('发现这次是几小时前那句晚安触发的「补睡」，已纠正醒来，不占白天。');
         return 'stale-sleep-corrected';
       }
@@ -633,7 +758,11 @@ function tickSleep(state, s, now = Date.now()) {
 
   // ③ 早上该醒了
   if (wakeAt > 0 && now >= wakeAt) {
-    const sleptH = ((now - (Number(z.since) || now)) / 3600000).toFixed(1);
+    const sleepSince = Number(z.since) || now;
+    if (state.departure && Number(state.departure.at || 0) <= sleepSince) {
+      state.departure = null;
+    }
+    const sleptH = ((now - sleepSince) / 3600000).toFixed(1);
     z.asleep = false;
     z.awakeUntil = 0;
     z.since = 0;
@@ -642,7 +771,8 @@ function tickSleep(state, s, now = Date.now()) {
     z.wokeCount = 0;
     z.willMidWake = false;
     z.midWakeAt = 0;
-    log(`她醒了（睡了 ${sleptH} 小时）。`);
+    z.lastWakeAt = now;
+    log(`她醒了（睡了 ${sleptH} 小时）${s.resetIdleOnWake !== false ? '，冷场时长从现在重新算起' : ''}。`);
     return 'wake';
   }
 
@@ -759,12 +889,15 @@ export function pickTrigger(state, s, now) {
   }
   const lastSeen = Number(state.friend.lastSeenUserAt) || 0;
   if (!lastSeen) return null;                                   // 还没有任何聊天记录，先不打扰
+  const wakeAnchor = s.resetIdleOnWake !== false ? (Number(state.sleep?.lastWakeAt) || 0) : 0;
+  const idleSince = Math.max(lastSeen, wakeAnchor);
+  const resetByWake = wakeAnchor > lastSeen;
   const needMs = num(s.idleTriggerMinutes, 180, 5, 10080) * 60000;
-  if (now - lastSeen >= needMs) {
+  if (now - idleSince >= needMs) {
     // 过了门槛 ≠ 必说。刚过门槛时只有三成概率开口，等得越久越倾向于说。
     // 否则就是「每 33 分钟一条、连发一整天」——2026-11-10 实测 08:23~11:05 连发 6 条，
     // 其中红薯蒸蛋说了 3 遍、晒被子说了 2 遍，接着 3.7 小时一条没有。
-    const overMin = (now - lastSeen - needMs) / 60000;
+    const overMin = (now - idleSince - needMs) / 60000;
     // base 必须夹在 0.9 以内：填 100 时公式会因为 (0.9-base) 变负而反向（等越久越不愿说）
     const base = Math.min(0.9, num(s.idleChanceBase, 32, 0, 100) / 100);
     const span = Math.max(30, num(s.idleChanceSpanMin, 240, 30, 1440));
@@ -778,22 +911,29 @@ export function pickTrigger(state, s, now) {
       const dayFrac = Math.min(1, Math.max(0, (nowMin - 7 * 60) / (23 * 60 - 7 * 60)));
       if (used / capDay > 0.6 && used / capDay > dayFrac + 0.15) p *= 0.25;
     }
-    if (!chanceAt(now, lastSeen, p)) return null;
-    return { kind: 'idle', line: `她已经 ${agoLabel(lastSeen, now)}没找你了。`, since: lastSeen };
+    if (!chanceAt(now, idleSince, p)) return null;
+    const line = resetByWake
+      ? `你今天醒来已经过了 ${durationLabel(now - idleSince)}，她还没找你（上次交流是 ${agoLabel(lastSeen, now)}）。`
+      : `她已经 ${durationLabel(now - lastSeen)}没找你了。`;
+    return { kind: 'idle', line, since: idleSince };
   }
   return null;
 }
 
 /* ═══════════════════════════ 记忆（0.5 范围：她最后说的话）═══════════════════════════ */
 
-/** 组装给她看的"真实记忆"清单。0.5 范围 = 她最后说的话（其余输入按确认范围砍除）。 */
+/** 组装给她看的"真实记忆"清单（私聊最后一句 + 近期群里找她的话）。 */
 function buildMemoryDigest(state, now) {
-  const lastIn = state.friend.lastIncomingAt ? {
-    ts: state.friend.lastIncomingAt,
-    text: state.friend.lastIncomingText
-  } : null;
-  if (!lastIn || !lastIn.ts) return '';
-  return `- 她最后说的话（${agoLabel(lastIn.ts, now)}，${hhmm(lastIn.ts)}）：「${cap(String(lastIn.text || '（非文字消息）').replace(/\s+/g, ' '), 60)}」`;
+  const lines = [];
+  const lastInAt = Number(state.friend.lastIncomingAt) || 0;
+  if (lastInAt > 0) {
+    lines.push(`- 她私聊最后说的话（${agoLabel(lastInAt, now)}，${hhmm(lastInAt)}）：「${cap(String(state.friend.lastIncomingText || '（非文字消息）').replace(/\s+/g, ' '), 60)}」`);
+  }
+  const lastGrpAt = Number(state.friend.lastGroupInteractAt) || 0;
+  if (lastGrpAt > 0 && (now - lastGrpAt <= 48 * 3600 * 1000 || lastGrpAt > lastInAt)) {
+    lines.push(`- 她上次在群里找你说话（${agoLabel(lastGrpAt, now)}，${hhmm(lastGrpAt)}）：「${cap(String(state.friend.lastGroupText || '（非文字消息）').replace(/\s+/g, ' '), 60)}」`);
+  }
+  return lines.join('\n');
 }
 
 /* ═══════════════════════════ 模型调用（0.5：llm.client 公开能力）═══════════════════════════ */
@@ -1864,9 +2004,10 @@ function canAsk(state, s, now) {
   if (s.noRepeatWhenUnreplied !== false && state.sent.awaiting && Number(state.sent.lastProactiveAt) > 0) {
     return { ok: false, reason: '上次主动她还没回，先等她说句话' };
   }
+  const lastInteractAt = Math.max(Number(state.friend.lastIncomingAt) || 0, Number(state.friend.lastSeenUserAt) || 0);
   const guardMs = num(s.replyGuardMinutes, 15, 0, 24 * 60) * 60000;
-  if (guardMs > 0 && Number(state.friend.lastIncomingAt) > 0 && now - Number(state.friend.lastIncomingAt) < guardMs) {
-    return { ok: false, reason: `她刚说过话（${agoLabel(state.friend.lastIncomingAt, now)}），这会儿不用她惦记` };
+  if (guardMs > 0 && lastInteractAt > 0 && now - lastInteractAt < guardMs) {
+    return { ok: false, reason: `她刚说过话（${agoLabel(lastInteractAt, now)}），这会儿不用她惦记` };
   }
   const backoffMs = num(s.askBackoffMinutes, 40, 0, 24 * 60) * 60000;
   if (backoffMs > 0 && state.lastAskResult === 'no-send' && Number(state.lastAskAt) > 0 && now - Number(state.lastAskAt) < backoffMs) {
@@ -2233,29 +2374,47 @@ function beforeContext(context = {}) {
 
     const s = settings();
     const state = readState();
+    const isPrivate = isOwnerPrivateChat(chatKey);
+    const isGroup = isGroupChat(chatKey);
     let touched = false;
     for (const e of entries) {
+      if (!e || e.self === true || e.senderId === 'self' || e.recalled === true || e.isPoke === true) continue;
       const sid = String(e?.senderId ?? '').replace(/[^0-9]/g, '');
       if (!sid || !ids.includes(sid)) continue;
       const text = String(e?.text ?? '');
       const ts = Number(e?.ts ?? 0) || Date.now();
 
-      if (ts > Number(state.friend.lastIncomingAt || 0)) {
-        state.friend.lastIncomingAt = ts;
-        state.friend.lastIncomingText = cap(text, 200);
+      if (isGroup) {
+        if (s.countGroupInteraction === false) continue;
+        if (!isGroupDirectToBotSync(e)) continue;
+        if (ts > Number(state.friend.lastGroupInteractAt || 0)) {
+          state.friend.lastGroupInteractAt = ts;
+          state.friend.lastGroupChatKey = chatKey;
+          state.friend.lastGroupText = cap(text, 120);
+          state.friend.lastInteractSource = 'group';
+        }
+      } else {
+        if (ts > Number(state.friend.lastIncomingAt || 0)) {
+          state.friend.lastIncomingAt = ts;
+          state.friend.lastIncomingText = cap(text, 200);
+          state.friend.lastInteractSource = 'private';
+        }
       }
+
       if (ts > Number(state.friend.lastSeenUserAt || 0)) state.friend.lastSeenUserAt = ts;
       if (e?.senderName && !state.friend.name) state.friend.name = String(e.senderName).trim();
-      // 她出现了 → 出门由头结束、等待回复结束
-      if (state.departure && ts >= Number(state.departure.at || 0)) endDeparture(state, ts);
-      if (state.sent?.awaiting) state.sent.awaiting = false;
+      // 她出现了 → 严格晚于出门/上次主动时刻才结束出门由头与等待回复
+      if (state.departure && ts > Number(state.departure.at || 0)) endDeparture(state, ts);
+      if (state.sent?.awaiting && ts > Number(state.sent?.lastProactiveAt || 0)) state.sent.awaiting = false;
 
       // ── 睡眠 ──────────────────────────────────────────────────────
       // 她说「晚安 / 睡了」→ 记下时刻，过 goodnightDelayMin 分钟她就去睡。
-      // 另外：只要主人说话，就把她叫醒（只有主人能叫）。
+      // 另外：只要主人说话（含群里 @ / 回复她），就把她叫醒（只有主人能叫）。
+      let matchedGoodnight = false;
       if (s.sleepEnabled !== false) {
         if (matchGoodnight(text, ts, s)) {
           state.sleep = state.sleep || {};
+          matchedGoodnight = true;
           if (state.sleep.asleep !== true) {
             state.sleep.goodnightAt = ts;
             log(`主人说「${cap(text, 20)}」—— ${num(s.goodnightDelayMin, 10, 0, 240)} 分钟后她就去睡了。`);
@@ -2268,8 +2427,8 @@ function beforeContext(context = {}) {
         }
       }
 
-      // "我去上班/吃饭/洗澡/睡了" → 记下由头，过一会儿她自己琢磨要不要说点什么
-      if (s.departureEnabled !== false) {
+      // "我去上班/吃饭/洗澡/睡了" → 仅在私聊且未命中晚安时记出门由头，避免晚安双重触发
+      if (s.departureEnabled !== false && isPrivate && !matchedGoodnight) {
         const dep = matchDeparture(text);
         if (dep) {
           const { min, max } = parseRange(s.departureDelayRange, 8, 30, 1, 24 * 60);
@@ -2749,6 +2908,12 @@ export const internals = {
   settings,
   ownerIds,
   ownerChatKey,
+  ownerPrivateChatKeys,
+  isGroupChat,
+  isOwnerPrivateChat,
+  isGroupDirectToBotSync,
+  isGroupDirectToBot,
+  durationLabel,
   matchDeparture,
   matchGoodnight,
   pickTrigger,
@@ -2813,5 +2978,6 @@ export const internals = {
   __sleepInternals: { sleepView, isSleeping: (state, s, now) => isQuietAsleep(state, s, now), tickSleep, ownerWake, nightKeyOf, latestWakeTs, inNightWindow, matchGoodnight },
   aiOverride: null,             // 测试替身：设成函数即绕过真实模型（生产不使用）
   llmOverride: null,            // 测试替身：设成函数即绕过 callLLM（生产不使用）
-  httpFetchOverride: null       // 测试替身：设成函数即绕过真实 HTTP（生产不使用）
+  httpFetchOverride: null,      // 测试替身：设成函数即绕过真实 HTTP（生产不使用）
+  linkedTgIdsOverride: null     // 测试替身：设成函数即绕过磁盘 ownerLinks 读取（生产不使用）
 };

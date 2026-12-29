@@ -73,6 +73,8 @@ export const request=(method,path,body,query)=>rpc('api.request',{method,path,bo
 export const applyHostTheme=(theme)=>rpc('theme.apply',{theme});
 export const openVisualEditor=()=>rpc('appearance.open');
 export const exportRule=rule=>rpc('rules.export',{rule});
+export const copyCardImage=dataUrl=>rpc('memory.copyCardImage',{dataUrl});
+export const saveCardImage=(dataUrl,filename='mbti-card.png')=>rpc('memory.saveCardImage',{dataUrl,filename});
 export const setRulesFocus=active=>rpc('rules.focus',{active});
 export const openLocalProtocolPage=(target,id)=>rpc('ui.openExternal',{target,...(id?{id}:{})});
 export const viewConnectedAccount=id=>rpc('ui.viewConnectedAccount',{id});

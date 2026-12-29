@@ -1,0 +1,97 @@
+{
+  "id": "cross-strait-lexicon",
+  "name": "两岸用语彩蛋",
+  "version": "1.0.0",
+  "kind": "plugin",
+  "apiVersion": 1,
+  "entry": "index.js",
+  "category": "utility",
+  "description": "不经过大模型直接扫描群聊消息，识别大陆与台湾常用语差异并自动发送「在大陆，我们不说XX，说XX。」或「在台湾，我们不说XX，说XX。」（台湾词使用繁体），内置精选词库并每日自动同步 OpenCC 开源词库。不写入记忆与印象，群友引用或 @ 追问时可自然衔接大模型。",
+  "author": "Glimmerisle",
+  "enabledByDefault": false,
+  "capabilities": [],
+  "requires": [],
+  "permissions": [
+    "qq.send",
+    "data.sessions.read",
+    "net.outbound"
+  ],
+  "settings": {
+    "enabled": true,
+    "enableCnToTw": true,
+    "enableTwToCn": true,
+    "groupCooldownMinutes": 10,
+    "termCooldownHours": 24,
+    "autoSyncDaily": true,
+    "syncIntervalHours": 24,
+    "targets": "",
+    "customPairs": "",
+    "ignoreTerms": "",
+    "yieldToLlmDelayMs": 450
+  },
+  "configSchema": {
+    "enabled": {
+      "type": "boolean",
+      "label": "启用两岸用语彩蛋",
+      "description": "总开关。开启后会监听所有已放行的群聊（或下方指定的群），零大模型消耗。"
+    },
+    "enableCnToTw": {
+      "type": "boolean",
+      "label": "大陆词 → 台湾说法",
+      "description": "检测到大陆用语时，自动回复「在台湾，我们不说XX，说XX。」（台湾词使用繁体）。"
+    },
+    "enableTwToCn": {
+      "type": "boolean",
+      "label": "台湾词 → 大陆说法",
+      "description": "检测到台湾用语时，自动回复「在大陆，我们不说XX，说XX。」（台湾词使用繁体）。"
+    },
+    "groupCooldownMinutes": {
+      "type": "number",
+      "label": "同群冷却（分钟）",
+      "description": "同一个群内两次自动触发之间的最小间隔。默认 10 分钟；设为 0 表示不限制。",
+      "minimum": 0,
+      "maximum": 1440
+    },
+    "termCooldownHours": {
+      "type": "number",
+      "label": "同群同词冷却（小时）",
+      "description": "同一对词条在同一个群内多久最多触发一次。默认 24 小时；设为 0 表示不限制。",
+      "minimum": 0,
+      "maximum": 720
+    },
+    "autoSyncDaily": {
+      "type": "boolean",
+      "label": "每日自动同步 OpenCC 词库",
+      "description": "默认开。定期从 OpenCC 开源词库（GitHub Raw / jsDelivr 回退）拉取 TWPhrases 并自动过滤字形差异与泛词；拉取失败时静默沿用本地缓存与精选词库。"
+    },
+    "syncIntervalHours": {
+      "type": "integer",
+      "label": "词库同步间隔（小时）",
+      "description": "默认 24 小时同步一次。",
+      "minimum": 1,
+      "maximum": 168
+    },
+    "targets": {
+      "type": "string",
+      "label": "只对这些群生效（可选）",
+      "description": "留空 = 对所有已放行的 QQ / Telegram 群聊生效。填写群号（逗号或换行分隔）则仅对指定群生效。"
+    },
+    "customPairs": {
+      "type": "string",
+      "label": "自定义词条（每行一条）",
+      "description": "格式：大陆词=台湾繁体词（也支持 -> 或制表符分隔），优先级高于精选与 OpenCC 词库。"
+    },
+    "ignoreTerms": {
+      "type": "string",
+      "label": "屏蔽词（逗号或换行分隔）",
+      "description": "填写不希望触发纠偏的词（简繁体均可），命中的词条将被跳过。"
+    },
+    "yieldToLlmDelayMs": {
+      "type": "integer",
+      "label": "避让大模型延迟（毫秒）",
+      "description": "收到群消息后短暂等待再判定，方便内核先完成唤醒判断；若该群大模型正在回复或排队则自动让位不抢话。默认 450ms。",
+      "minimum": 100,
+      "maximum": 3000
+    }
+  }
+}

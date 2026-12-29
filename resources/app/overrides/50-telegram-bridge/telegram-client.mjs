@@ -11,7 +11,11 @@ const MAX_AVATAR_CACHE_FILES = 200;
 const MAX_STICKER_FILE_IDS = 500;
 const AVATAR_POS_TTL_MS = 6 * 3600_000;
 const AVATAR_NEG_TTL_MS = 30 * 60_000;
-const AVATAR_ERR_TTL_MS = 5 * 60_000;
+const AVATAR_ERR_TTL_MS = 60_000;
+const CHAT_NAME_TTL_MS = 10 * 60_000;
+const CHAT_NAME_ERR_BACKOFF_MS = 30_000;
+const AVATAR_WARM_CONCURRENCY = 2;
+const AVATAR_WARM_QUEUE_MAX = 32;
 const MAX_USER_PROFILES = 500;
 const RECONNECT_BASE_MS = 2000;
 const RECONNECT_MAX_MS = 30000;
@@ -271,11 +275,25 @@ function sliceEntitiesForRange(entities, start, end) {
   return out;
 }
 
-export function translateTelegramUpdate(update, { botId = '', botUsername = '', botFirstName = '', groupChatIds = null, chatNames = null, userProfiles = null } = {}) {
+function normalizeBlockedUserIds(list) {
+  if (!Array.isArray(list) || list.length === 0) return null;
+  const set = new Set();
+  for (const item of list) {
+    const s = String(item ?? '').trim();
+    if (/^[1-9]\d{0,18}$/.test(s)) set.add(s);
+  }
+  return set.size > 0 ? set : null;
+}
+
+export function translateTelegramUpdate(update, { botId = '', botUsername = '', botFirstName = '', groupChatIds = null, chatNames = null, userProfiles = null, blockedUserIds = null } = {}) {
   const msg = update?.message;
   if (!msg || typeof msg !== 'object') return null;
   if (!msg.chat || msg.chat.id == null || !msg.from || msg.from.id == null) return null;
   if (msg.from.is_bot && botId && String(msg.from.id) === String(botId)) return null;
+  const blockedSet = blockedUserIds instanceof Set
+    ? blockedUserIds
+    : normalizeBlockedUserIds(blockedUserIds);
+  if (blockedSet && blockedSet.has(String(msg.from.id))) return null;
 
   const chatType = String(msg.chat.type || '');
   let kind = null;
@@ -298,6 +316,11 @@ export function translateTelegramUpdate(update, { botId = '', botUsername = '', 
       ? String(msg.chat.title || '').trim()
       : senderDisplayName(msg.from);
     if (title) chatNames.set(`tg:${kind}:${unsignedId}`, title);
+    if (kind === 'group') {
+      const fromName = senderDisplayName(msg.from);
+      const privKey = `tg:private:${String(msg.from.id)}`;
+      if (fromName && chatNames.has(privKey)) chatNames.set(privKey, fromName);
+    }
   }
   recordUserProfile(userProfiles, msg.from);
   if (msg.reply_to_message?.from) recordUserProfile(userProfiles, msg.reply_to_message.from);
@@ -441,10 +464,14 @@ export function createTelegramClient({
 
   const groupChatIds = new Map();
   const chatNames = new Map();
+  const chatNameFetchedAt = new Map();
   const userProfiles = new Map();
   const stickerFileIds = new Map();
   const avatarMemCache = new Map();
   const avatarInFlight = new Map();
+  const avatarWarmQueue = [];
+  const avatarWarmQueued = new Set();
+  let avatarWarmActive = 0;
   const mediaInFlight = new Map();
   let stateLoaded = false;
 
@@ -658,6 +685,44 @@ export function createTelegramClient({
     }
   }
 
+  function isAvatarMemFresh(uid) {
+    const mem = avatarMemCache.get(uid);
+    return Boolean(mem && mem.expiresAt > nowMs());
+  }
+
+  function pumpAvatarWarm() {
+    while (started && avatarWarmActive < AVATAR_WARM_CONCURRENCY && avatarWarmQueue.length > 0) {
+      const uid = avatarWarmQueue.shift();
+      avatarWarmQueued.delete(uid);
+      const resolvedId = (uid === 'bot' || uid === 'self') ? botId : uid;
+      if (resolvedId && (isAvatarMemFresh(resolvedId) || avatarInFlight.has(resolvedId))) continue;
+      avatarWarmActive += 1;
+      void getUserAvatar(uid).catch(() => {}).finally(() => {
+        avatarWarmActive = Math.max(0, avatarWarmActive - 1);
+        if (started && avatarWarmQueue.length > 0) pumpAvatarWarm();
+      });
+    }
+  }
+
+  function scheduleAvatarWarm(userId) {
+    if (!started) return;
+    const raw = String(userId ?? '').trim();
+    if (!raw) return;
+    const resolvedId = (raw === 'bot' || raw === 'self') ? (botId || raw) : raw;
+    if (resolvedId !== 'bot' && (!/^\d{1,19}$/.test(resolvedId) || !Number.isSafeInteger(Number(resolvedId)))) return;
+    if (avatarWarmQueued.has(resolvedId)) return;
+    if (resolvedId !== 'bot' && (isAvatarMemFresh(resolvedId) || avatarInFlight.has(resolvedId))) return;
+    if (avatarWarmQueue.length >= AVATAR_WARM_QUEUE_MAX) return;
+    avatarWarmQueued.add(resolvedId);
+    avatarWarmQueue.push(resolvedId);
+    pumpAvatarWarm();
+  }
+
+  function clearAvatarWarmQueue() {
+    avatarWarmQueue.length = 0;
+    avatarWarmQueued.clear();
+  }
+
   async function getUserAvatar(userId, { refresh = false, signal = null } = {}) {
     const raw = String(userId ?? '').trim();
     if (!raw) return { ok: true, found: false, dataUrl: '' };
@@ -690,55 +755,93 @@ export function createTelegramClient({
     }
 
     const dir = avatarCacheDir();
-    const now = Date.now();
+    const now = nowMs();
 
+    const waitWithSignal = (promise) => {
+      if (!signal) return promise;
+      if (signal.aborted) return Promise.resolve({ ok: true, found: false, dataUrl: '' });
+      let onAbort;
+      return Promise.race([
+        promise,
+        new Promise((resolve) => {
+          onAbort = () => resolve({ ok: true, found: false, dataUrl: '' });
+          signal.addEventListener('abort', onAbort, { once: true });
+        }),
+      ]).finally(() => {
+        if (onAbort) signal.removeEventListener('abort', onAbort);
+      });
+    };
+
+    let staleDiskDataUrl = '';
     if (!refresh) {
       const mem = avatarMemCache.get(targetId);
       if (mem && mem.expiresAt > now) {
-        return { ok: true, found: mem.found, dataUrl: mem.dataUrl };
+        return {
+          ok: true,
+          found: mem.found,
+          dataUrl: mem.dataUrl,
+          ...(mem.transient ? { transient: true } : {}),
+        };
       }
       if (dir) {
         for (const ext of AVATAR_EXTS) {
           const file = path.join(dir, `${targetId}${ext}`);
           try {
             const st = await fs.promises.stat(file);
-            if (st.isFile() && now - st.mtimeMs < AVATAR_POS_TTL_MS) {
-              const buf = await fs.promises.readFile(file);
-              const dataUrl = `data:${mimeForAvatarExt(ext)};base64,${buf.toString('base64')}`;
+            if (!st.isFile()) continue;
+            const buf = await fs.promises.readFile(file);
+            const dataUrl = `data:${mimeForAvatarExt(ext)};base64,${buf.toString('base64')}`;
+            if (now - st.mtimeMs < AVATAR_POS_TTL_MS) {
               rememberAvatarMem(targetId, { found: true, dataUrl, expiresAt: st.mtimeMs + AVATAR_POS_TTL_MS });
               return { ok: true, found: true, dataUrl };
             }
+            if (!staleDiskDataUrl) staleDiskDataUrl = dataUrl;
           } catch { /* try next ext */ }
         }
       }
       const existing = avatarInFlight.get(targetId);
-      if (existing) return existing;
+      if (existing) return waitWithSignal(existing);
+    } else if (dir) {
+      for (const ext of AVATAR_EXTS) {
+        const file = path.join(dir, `${targetId}${ext}`);
+        try {
+          const st = await fs.promises.stat(file);
+          if (!st.isFile()) continue;
+          const buf = await fs.promises.readFile(file);
+          staleDiskDataUrl = `data:${mimeForAvatarExt(ext)};base64,${buf.toString('base64')}`;
+          break;
+        } catch { /* try next ext */ }
+      }
     }
 
     const task = (async () => {
       try {
-        const photosRes = await callApi('getUserProfilePhotos', { user_id: Number(targetId), limit: 1 }, { signal, timeoutMs: 12_000 });
+        const photosRes = await callApi('getUserProfilePhotos', { user_id: Number(targetId), limit: 1 }, { timeoutMs: 12_000 });
         const sizes = photosRes?.photos?.[0];
         if (!Array.isArray(sizes) || sizes.length === 0) {
-          rememberAvatarMem(targetId, { found: false, dataUrl: '', expiresAt: Date.now() + AVATAR_NEG_TTL_MS });
+          rememberAvatarMem(targetId, { found: false, dataUrl: '', expiresAt: nowMs() + AVATAR_NEG_TTL_MS });
           if (refresh && dir) await removeDiskAvatar(dir, targetId);
           return { ok: true, found: false, dataUrl: '' };
         }
         const picked = sizes.find((p) => Number(p?.width) >= 160) || sizes[0];
         const fileId = String(picked?.file_id ?? '').trim();
         if (!fileId) {
-          rememberAvatarMem(targetId, { found: false, dataUrl: '', expiresAt: Date.now() + AVATAR_NEG_TTL_MS });
+          rememberAvatarMem(targetId, { found: false, dataUrl: '', expiresAt: nowMs() + AVATAR_NEG_TTL_MS });
           return { ok: true, found: false, dataUrl: '' };
         }
-        const info = await callApi('getFile', { file_id: fileId }, { signal, timeoutMs: 15_000 });
+        const info = await callApi('getFile', { file_id: fileId }, { timeoutMs: 15_000 });
         const filePath = String(info?.file_path ?? '').trim();
         if (!filePath) {
-          rememberAvatarMem(targetId, { found: false, dataUrl: '', expiresAt: Date.now() + AVATAR_ERR_TTL_MS });
-          return { ok: true, found: false, dataUrl: '' };
+          if (staleDiskDataUrl) {
+            rememberAvatarMem(targetId, { found: true, dataUrl: staleDiskDataUrl, expiresAt: nowMs() + AVATAR_ERR_TTL_MS });
+            return { ok: true, found: true, dataUrl: staleDiskDataUrl, stale: true };
+          }
+          rememberAvatarMem(targetId, { found: false, dataUrl: '', transient: true, expiresAt: nowMs() + AVATAR_ERR_TTL_MS });
+          return { ok: true, found: false, transient: true, dataUrl: '' };
         }
         const apiBase = normalizeBaseUrl(current.apiBaseUrl);
         const downloadUrl = `${apiBase}/file/bot${token}/${filePath.replace(/^\/+/, '')}`;
-        const res = await doFetch(downloadUrl, { method: 'GET', signal }, { proxyUrl: current.proxyUrl, token });
+        const res = await doFetch(downloadUrl, { method: 'GET' }, { proxyUrl: current.proxyUrl, token });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const buffer = Buffer.from(await res.arrayBuffer());
         let ext = detectExtFromBuffer(buffer, path.extname(filePath).toLowerCase() || '.jpg');
@@ -752,18 +855,27 @@ export function createTelegramClient({
           await removeDiskAvatar(dir, targetId, ext);
           void pruneMediaCache(dir, MAX_AVATAR_CACHE_FILES);
         }
-        rememberAvatarMem(targetId, { found: true, dataUrl, expiresAt: Date.now() + AVATAR_POS_TTL_MS });
+        rememberAvatarMem(targetId, { found: true, dataUrl, expiresAt: nowMs() + AVATAR_POS_TTL_MS });
         return { ok: true, found: true, dataUrl };
-      } catch {
-        rememberAvatarMem(targetId, { found: false, dataUrl: '', expiresAt: Date.now() + AVATAR_ERR_TTL_MS });
-        return { ok: true, found: false, dataUrl: '' };
+      } catch (err) {
+        if (err?.name === 'AbortError') {
+          return staleDiskDataUrl
+            ? { ok: true, found: true, dataUrl: staleDiskDataUrl, stale: true }
+            : { ok: true, found: false, transient: true, dataUrl: '' };
+        }
+        if (staleDiskDataUrl) {
+          rememberAvatarMem(targetId, { found: true, dataUrl: staleDiskDataUrl, expiresAt: nowMs() + AVATAR_ERR_TTL_MS });
+          return { ok: true, found: true, dataUrl: staleDiskDataUrl, stale: true };
+        }
+        rememberAvatarMem(targetId, { found: false, dataUrl: '', transient: true, expiresAt: nowMs() + AVATAR_ERR_TTL_MS });
+        return { ok: true, found: false, transient: true, dataUrl: '' };
       } finally {
         if (avatarInFlight.get(targetId) === task) avatarInFlight.delete(targetId);
       }
     })();
 
     if (!refresh) avatarInFlight.set(targetId, task);
-    return task;
+    return waitWithSignal(task);
   }
 
   function mimeForMediaExt(ext) {
@@ -863,6 +975,7 @@ export function createTelegramClient({
           reconnectAttempt = 0;
           transientOutageStartedAt = 0;
           log.info?.(`[telegram] 已连接 Bot @${botUsername || botFirstName || botId}`);
+          scheduleAvatarWarm('bot');
         }
         const pollSec = Math.max(5, Math.min(50, Math.floor(Number(tgCfg().pollTimeoutSec) || 30)));
         const updates = await callApi('getUpdates', {
@@ -875,17 +988,54 @@ export function createTelegramClient({
         transientOutageStartedAt = 0;
         lastError = null;
         if (Array.isArray(updates) && updates.length > 0) {
+          const blockedUserIds = normalizeBlockedUserIds(tgCfg().blockedUsers);
           let stateChanged = false;
           for (const upd of updates) {
             if (Number.isSafeInteger(upd?.update_id) && upd.update_id >= offset) {
               offset = upd.update_id + 1;
             }
+            const msg = upd?.message;
+            const rawChatType = String(msg?.chat?.type || '');
+            const rawChatId = msg?.chat?.id != null ? String(msg.chat.id) : '';
+            const updKind = rawChatType === 'private' ? 'private' : (rawChatType === 'group' || rawChatType === 'supergroup' ? 'group' : '');
+            const unsignedChatId = updKind === 'group' && rawChatId.startsWith('-') ? rawChatId.slice(1) : rawChatId;
+            const updChatKey = updKind && unsignedChatId ? `tg:${updKind}:${unsignedChatId}` : '';
+            const fromIdStr = msg?.from?.id != null ? String(msg.from.id) : '';
+            const privChatKey = fromIdStr ? `tg:private:${fromIdStr}` : '';
+
             const prevGroupSize = groupChatIds.size;
             const prevNameSize = chatNames.size;
-            const prevProfileSig = upd?.message?.from?.id != null ? JSON.stringify(userProfiles.get(String(upd.message.from.id)) ?? null) : '';
-            const translated = translateTelegramUpdate(upd, { botId, botUsername, botFirstName, groupChatIds, chatNames, userProfiles });
-            const nextProfileSig = upd?.message?.from?.id != null ? JSON.stringify(userProfiles.get(String(upd.message.from.id)) ?? null) : '';
-            if (groupChatIds.size !== prevGroupSize || chatNames.size !== prevNameSize || prevProfileSig !== nextProfileSig) stateChanged = true;
+            const prevGroupRawId = updKind === 'group' && unsignedChatId ? groupChatIds.get(unsignedChatId) : undefined;
+            const prevChatKeyName = updChatKey ? chatNames.get(updChatKey) : undefined;
+            const prevPrivateName = privChatKey ? chatNames.get(privChatKey) : undefined;
+            const prevProfileSig = fromIdStr ? JSON.stringify(userProfiles.get(fromIdStr) ?? null) : '';
+
+            const translated = translateTelegramUpdate(upd, { botId, botUsername, botFirstName, groupChatIds, chatNames, userProfiles, blockedUserIds });
+
+            const nextGroupRawId = updKind === 'group' && unsignedChatId ? groupChatIds.get(unsignedChatId) : undefined;
+            const nextChatKeyName = updChatKey ? chatNames.get(updChatKey) : undefined;
+            const nextPrivateName = privChatKey ? chatNames.get(privChatKey) : undefined;
+            const nextProfileSig = fromIdStr ? JSON.stringify(userProfiles.get(fromIdStr) ?? null) : '';
+
+            if (updChatKey && nextChatKeyName && nextChatKeyName !== prevChatKeyName) {
+              chatNameFetchedAt.set(updChatKey, nowMs());
+            }
+            if (privChatKey && nextPrivateName && nextPrivateName !== prevPrivateName) {
+              chatNameFetchedAt.set(privChatKey, nowMs());
+            }
+            if (
+              groupChatIds.size !== prevGroupSize
+              || chatNames.size !== prevNameSize
+              || prevGroupRawId !== nextGroupRawId
+              || prevChatKeyName !== nextChatKeyName
+              || prevPrivateName !== nextPrivateName
+              || prevProfileSig !== nextProfileSig
+            ) {
+              stateChanged = true;
+            }
+            if (translated && fromIdStr && !msg?.from?.is_bot) {
+              scheduleAvatarWarm(fromIdStr);
+            }
             if (translated && typeof onEvent === 'function') {
               try { await onEvent(translated); } catch (err) { log.warn?.(`[telegram] 事件处理失败：${err?.message ?? err}`); }
             }
@@ -949,6 +1099,7 @@ export function createTelegramClient({
     connected = false;
     transientOutageStartedAt = 0;
     ++generation;
+    clearAvatarWarmQueue();
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     try { pollController?.abort(new Error('Telegram 客户端已停止')); } catch {}
     pollController = null;
@@ -1212,38 +1363,72 @@ export function createTelegramClient({
           return false;
         }
       },
-      async getGroupName(chatKey) {
+      async getGroupName(chatKey, { refresh = false } = {}) {
         loadPersistedState();
-        const cached = chatNames.get(String(chatKey));
-        if (cached) return cached;
+        const key = String(chatKey);
+        const cached = chatNames.get(key) || '';
+        const fetchedAt = chatNameFetchedAt.get(key) || 0;
+        if (!refresh && cached && fetchedAt > 0 && nowMs() - fetchedAt < CHAT_NAME_TTL_MS) return cached;
         try {
           const chatId = resolveChatId(chatKey);
           const info = await callApi('getChat', { chat_id: chatId }, { timeoutMs: 5000 });
           const title = String(info?.title || '').trim();
+          chatNameFetchedAt.set(key, nowMs());
           if (title) {
-            chatNames.set(String(chatKey), title);
-            savePersistedState();
+            if (title !== cached) {
+              chatNames.set(key, title);
+              savePersistedState();
+            }
+            return title;
           }
-          return title;
+          return cached;
         } catch {
-          return '';
+          chatNameFetchedAt.set(key, nowMs() - CHAT_NAME_TTL_MS + CHAT_NAME_ERR_BACKOFF_MS);
+          return cached;
         }
       },
-      async getChatInfo(chatKey) {
+      async getChatInfo(chatKey, { refresh = false } = {}) {
         loadPersistedState();
-        const cached = chatNames.get(String(chatKey));
-        if (cached) return { title: cached, name: cached };
+        const key = String(chatKey);
+        const privMatch = /^tg:private:(\d+)$/.exec(key);
+        const cached = chatNames.get(key) || '';
+        const profileName = privMatch ? (userProfiles.get(privMatch[1])?.name || '') : '';
+        let fallbackName = profileName || cached || '';
+        if (privMatch && profileName && cached && profileName !== cached) {
+          chatNames.set(key, profileName);
+          savePersistedState();
+        }
+        const fetchedAt = chatNameFetchedAt.get(key) || 0;
+        if (!refresh && fallbackName && fetchedAt > 0 && nowMs() - fetchedAt < CHAT_NAME_TTL_MS) {
+          return { title: fallbackName, name: fallbackName };
+        }
         try {
           const chatId = resolveChatId(chatKey);
           const info = await callApi('getChat', { chat_id: chatId }, { timeoutMs: 5000 });
           const name = String(info?.title || [info?.first_name, info?.last_name].filter(Boolean).join(' ') || info?.username || '').trim();
+          chatNameFetchedAt.set(key, nowMs());
           if (name) {
-            chatNames.set(String(chatKey), name);
-            savePersistedState();
+            let changed = false;
+            if (name !== cached) {
+              chatNames.set(key, name);
+              changed = true;
+            }
+            if (privMatch) {
+              const profileChanged = recordUserProfile(userProfiles, {
+                id: privMatch[1],
+                first_name: info?.first_name || name,
+                last_name: info?.last_name || '',
+                username: info?.username || '',
+              });
+              if (profileChanged) changed = true;
+            }
+            if (changed) savePersistedState();
+            fallbackName = name;
           }
-          return info;
+          return { ...info, title: fallbackName, name: fallbackName };
         } catch {
-          return null;
+          chatNameFetchedAt.set(key, nowMs() - CHAT_NAME_TTL_MS + CHAT_NAME_ERR_BACKOFF_MS);
+          return fallbackName ? { title: fallbackName, name: fallbackName } : null;
         }
       },
       async getSelfMemberInfo() {

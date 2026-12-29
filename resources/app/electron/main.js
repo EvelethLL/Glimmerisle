@@ -1,5 +1,6 @@
 /** Electron desktop entrypoint for the thin Glimmerisle shell. */
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_ROOT, resolveProfile } from '../src/kernel/env.js';
@@ -246,6 +247,59 @@ function senderIsMainWindow(sender) {
   return Boolean(sender && !sender.isDestroyed?.() && mainWindow && !mainWindow.isDestroyed?.() && sender === mainWindow.webContents);
 }
 
+export async function writeElectronClipboardPng(electron, dataUrl, { requireElectron } = {}) {
+  const match = /^data:image\/png;base64,([A-Za-z0-9+/=\s]+)$/.exec(typeof dataUrl === 'string' ? dataUrl : '');
+  if (!match || dataUrl.length > 12_000_000) {
+    return { ok: false, error: '名片图片格式无效（仅支持 PNG）' };
+  }
+  const b64 = match[1].replace(/\s+/g, '');
+  try {
+    const cjs = electron?.default && typeof electron.default === 'object' ? electron.default : null;
+    let req = null;
+    try {
+      req = (requireElectron ?? (() => createRequire(import.meta.url)('electron')))();
+    } catch { req = null; }
+    const nativeImage = electron?.nativeImage ?? cjs?.nativeImage ?? req?.nativeImage ?? null;
+    const clipboard = electron?.clipboard ?? cjs?.clipboard ?? req?.clipboard ?? null;
+    const ClipboardItemCtor = electron?.ClipboardItem ?? cjs?.ClipboardItem ?? req?.ClipboardItem ?? globalThis.ClipboardItem ?? null;
+
+    const img = nativeImage?.createFromDataURL?.(dataUrl) ?? null;
+    if (nativeImage && (!img || img.isEmpty?.())) {
+      return { ok: false, error: '名片图片解码失败' };
+    }
+
+    // Electron <= 43: synchronous clipboard.writeImage(nativeImage)
+    if (typeof clipboard?.writeImage === 'function' && img) {
+      clipboard.writeImage(img);
+      return { ok: true };
+    }
+
+    // Electron 44/45+: W3C async clipboard.write([new ClipboardItem({ 'image/png': Blob })])
+    if (typeof clipboard?.write === 'function') {
+      if (typeof ClipboardItemCtor === 'function') {
+        try {
+          const pngBytes = typeof img?.toPNG === 'function'
+            ? new Uint8Array(img.toPNG())
+            : new Uint8Array(Buffer.from(b64, 'base64'));
+          const blob = new Blob([pngBytes], { type: 'image/png' });
+          await clipboard.write([new ClipboardItemCtor({ 'image/png': blob })]);
+          return { ok: true };
+        } catch {
+          // Fall through to legacy object form if this build expects { image: nativeImage }
+        }
+      }
+      if (img) {
+        await clipboard.write({ image: img });
+        return { ok: true };
+      }
+    }
+
+    return { ok: false, error: '当前运行环境不支持写入图片剪贴板' };
+  } catch (err) {
+    return { ok: false, error: String(err?.message || '写入系统剪贴板失败') };
+  }
+}
+
 function installDesktopIpc(electron) {
   const ipcMain = electron?.ipcMain;
   if (!ipcMain || desktopIpc === ipcMain) return;
@@ -270,12 +324,19 @@ function installDesktopIpc(electron) {
   if (typeof ipcMain.handle === 'function') {
     ipcMain.handle('qqa-captcha-net-probe', async (event) => allowedSender(event) ? probeCaptchaNetwork() : { ok: false, error: 'unauthorized' });
     ipcMain.handle('qqa-captcha-interceptor-status', (event) => allowedSender(event) ? safeCaptchaState() : { installed: false, error: 'unauthorized' });
+    ipcMain.handle('glimmerisle:clipboard-write-image', async (event, dataUrl) => {
+      if (!allowedSender(event) || (event?.senderFrame && event.senderFrame !== event.sender.mainFrame)) {
+        return { ok: false, error: 'unauthorized' };
+      }
+      return await writeElectronClipboardPng(electron, dataUrl);
+    });
   }
   desktopIpc = ipcMain;
   desktopIpcCleanup = () => {
     for (const [channel, listener] of listeners) { try { ipcMain.removeListener?.(channel, listener); } catch {} }
     try { ipcMain.removeHandler?.('qqa-captcha-net-probe'); } catch {}
     try { ipcMain.removeHandler?.('qqa-captcha-interceptor-status'); } catch {}
+    try { ipcMain.removeHandler?.('glimmerisle:clipboard-write-image'); } catch {}
     desktopIpc = null;
     desktopIpcCleanup = null;
   };
