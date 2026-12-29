@@ -340,6 +340,53 @@ function waitForWsEndpoint(proc, timeoutMs = 15000) {
   });
 }
 
+function buildCleanBrowserEnv() {
+  const env = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (k.toUpperCase() === '__COMPAT_LAYER') continue;
+    env[k] = v;
+  }
+  return env;
+}
+
+function isEdgeExecutable(exePath) {
+  return /(?:^|[\\/])msedge(?:\.exe)?$/i.test(String(exePath || '').trim());
+}
+
+function killProcessTree(proc) {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
+  if (process.platform === 'win32' && Number.isInteger(proc.pid) && proc.pid > 0) {
+    try {
+      const killer = spawn('taskkill', ['/PID', String(proc.pid), '/T', '/F'], {
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      killer.on('error', () => { /* fallback below */ });
+      killer.unref?.();
+    } catch {
+      // fallback below
+    }
+  }
+  try { proc.kill('SIGKILL'); } catch { /* ignore */ }
+}
+
+function waitProcessExit(proc, timeoutMs = 1500) {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve();
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      proc.off?.('exit', done);
+      resolve();
+    };
+    const timer = setTimeout(done, timeoutMs);
+    timer.unref?.();
+    proc.once('exit', done);
+  });
+}
+
 function removeDirSafe(dir) {
   try {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -377,12 +424,12 @@ export async function renderHtmlToPng({
   let proc = null;
   let cdp = null;
   const onAbort = () => {
-    try { proc?.kill('SIGKILL'); } catch { /* ignore */ }
+    killProcessTree(proc);
   };
   signal?.addEventListener('abort', onAbort, { once: true });
 
   try {
-    proc = spawn(exe, [
+    const args = [
       '--headless=new',
       '--disable-gpu',
       '--no-first-run',
@@ -394,10 +441,16 @@ export async function renderHtmlToPng({
       '--mute-audio',
       '--remote-debugging-port=0',
       `--user-data-dir=${profileDir}`,
-      'about:blank',
-    ], {
+    ];
+    if (isEdgeExecutable(exe)) {
+      args.push('--edge-skip-compat-layer-relaunch');
+    }
+    args.push('about:blank');
+
+    proc = spawn(exe, args, {
       stdio: ['ignore', 'ignore', 'pipe'],
       windowsHide: true,
+      env: buildCleanBrowserEnv(),
     });
 
     const wsUrl = await waitForWsEndpoint(proc, 15000);
@@ -475,10 +528,19 @@ export async function renderHtmlToPng({
     };
   } finally {
     signal?.removeEventListener('abort', onAbort);
-    try { cdp?.close(); } catch { /* ignore */ }
-    if (proc && !proc.killed) {
-      try { proc.kill('SIGKILL'); } catch { /* ignore */ }
+    if (cdp) {
+      try { await cdp.send('Browser.close', {}, '', 2000); } catch { /* ignore */ }
+      await waitProcessExit(proc, 1500);
     }
-    setTimeout(() => removeDirSafe(tmpRoot), 250).unref?.();
+    try { cdp?.close(); } catch { /* ignore */ }
+    if (proc && proc.exitCode === null && proc.signalCode === null) {
+      killProcessTree(proc);
+    }
+    setTimeout(() => {
+      removeDirSafe(tmpRoot);
+      if (fs.existsSync(tmpRoot)) {
+        setTimeout(() => removeDirSafe(tmpRoot), 1500).unref?.();
+      }
+    }, 400).unref?.();
   }
 }

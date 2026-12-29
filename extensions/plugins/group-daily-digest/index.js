@@ -397,12 +397,15 @@ export async function ensureDigest({
       },
       modelSource: modelSel.source,
       templateVersion: TEMPLATE_VERSION,
-      themeSignature: theme.signature,
+      themeSignature: '',
       themeMode: theme.mode,
       generatedAt: Date.now(),
-      renderedAt: Date.now(),
+      renderedAt: 0,
       reason,
     };
+
+    // 先落盘模型分析结果：即便后续无头渲染偶发失败，重试也能零模型调用直接补画 PNG。
+    writeJsonAtomic(jsonPath, record);
 
     const renderInfo = await renderRecordToPng({
       record,
@@ -412,6 +415,9 @@ export async function ensureDigest({
       dataDir,
       signal,
     });
+    record.themeSignature = theme.signature;
+    record.themeMode = theme.mode;
+    record.renderedAt = Date.now();
     record.renderInfo = renderInfo;
     writeJsonAtomic(jsonPath, record);
     log(`已生成 ${groupName}（${targetDay}）日报：${renderInfo.pixelWidth}x${renderInfo.pixelHeight}px（${Math.round(renderInfo.bytes / 1024)}KB）｜拓展模型：${modelSel.extModelDisplay || modelSel.extModelRaw}`);
@@ -437,8 +443,10 @@ async function runBatchPregen(reason = 'daily') {
 
   for (const chatKey of groups) {
     if (ctxRef?.lifecycle?.signal?.aborted) break;
-    const { jsonPath } = cachePaths(chatKey, yesterday);
-    if (readJsonSafe(jsonPath)?.status) continue;
+    const { jsonPath, pngPath } = cachePaths(chatKey, yesterday);
+    const cached = readJsonSafe(jsonPath);
+    if (cached?.status === 'quiet') continue;
+    if (cached?.status === 'ready' && fs.existsSync(pngPath)) continue;
     try {
       await ensureDigest({ chatKey, dayKey: yesterday, reason });
     } catch (err) {

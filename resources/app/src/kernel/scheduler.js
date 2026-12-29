@@ -39,13 +39,28 @@ export function createScheduler({ log = console } = {}) {
       const fire = () => {
         invoke(fn, ownerId, name);
       };
+      let lastFiredTargetMs = 0;
       const scheduleNext = () => {
         const [h, m] = when.split(':').map(Number);
         const now = new Date();
-        let next = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0, 0);
-        if (next <= now) next.setDate(next.getDate() + 1);
-        const id = setTimeout(() => { fire(); if (!stopped) scheduleNext(); }, next.getTime() - now.getTime());
-        rawStop = () => clearTimeout(id);
+        const next = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, 0, 0);
+        if (next.getTime() <= now.getTime() || next.getTime() <= lastFiredTargetMs) {
+          next.setDate(next.getDate() + 1);
+        }
+        const targetMs = next.getTime();
+        const arm = () => {
+          if (stopped) return;
+          const remaining = targetMs - Date.now();
+          if (remaining > 50) {
+            const id = setTimeout(arm, Math.min(remaining, 2147483647));
+            rawStop = () => clearTimeout(id);
+            return;
+          }
+          lastFiredTargetMs = targetMs;
+          fire();
+          if (!stopped) scheduleNext();
+        };
+        arm();
       };
       let rawStop = () => {};
       let stopped = false;
